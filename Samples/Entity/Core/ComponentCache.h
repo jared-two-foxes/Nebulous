@@ -3,6 +3,7 @@
 
 #include <Nebulae/Common/Common.h>
 
+#include "Component.h"
 #include "ComponentPool.h"
 #include "ComponentType.h"
 
@@ -37,12 +38,12 @@ private:
   ComponentPool* GetComponentPool( ComponentType type ) const;
 };
 
-template <class T> T* ComponentCache::GetComponent( int32 identifiers ) const
+template <class T> T* ComponentCache::GetComponent( int32 identifier ) const
 {
   ComponentPool* pool = GetComponentPool( T::GetType() );
   if ( pool != NULL )
   {
-    return pool->GetComponent( identifier );
+    return static_cast<T*>( pool->GetComponent( identifier ) );
   }
 
   return NULL;

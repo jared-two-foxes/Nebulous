@@ -8,7 +8,7 @@ template <class T> class ComponentPoolImpl : public ComponentPool
 {
 private:
   ComponentType m_type;
-  std::vector<T> m_components;
+  mutable std::vector<T> m_components;
   std::vector<int32> m_unusedIndices;
 
 public:
@@ -31,11 +31,11 @@ public:
 
   T* GetComponent( int32 identifier ) const
   {
-    for ( std::vector<T>::const_iterator it = m_components.begin(); it != m_components.end(); ++it )
+    for ( T& component : m_components )
     {
-      if ( ( *it ).GetIdentifier() == identifier )
+      if ( component.GetIdentifier() == identifier )
       {
-        return ( *it );
+        return &component;
       }
     }
 

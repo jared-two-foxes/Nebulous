@@ -28,3 +28,5 @@ jobs:
         run: bazel build //RenderSystems/GL:nebulous_gl3 //Source/Nebulae/Beta:beta //tests:alpha_tests //tests:beta_tests
       - name: Run renderer and compiler tests
         run: bazel test //tests:alpha_tests //tests:beta_tests --test_output=errors
+      - name: Build all samples
+        run: bazel build --keep_going //Samples/...
