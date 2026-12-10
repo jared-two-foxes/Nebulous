@@ -32,6 +32,7 @@ public:
   //@}
 
   /** \name Mutators */ ///@{
+  void Destroy() override;
   void Clear();
   void PushState( State* newstate );
   void PopState();

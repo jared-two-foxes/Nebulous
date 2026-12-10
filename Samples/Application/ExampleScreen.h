@@ -12,7 +12,7 @@ class RenderSystem;
 class Material;
 
 
-class ExampleScreen : public State
+class ExampleScreen : public State, public InputListener
 {
 public:
   typedef std::shared_ptr<RenderSystem> RenderSystemPtr;
@@ -22,6 +22,7 @@ private:
   RenderSystemPtr m_renderSystem; ///< The rendering system.
   CameraPtr m_camera;             ///< The camera for scene.
   Real m_rotation;
+  Platform* m_platform = nullptr;
 
 public:
   /** \name Structors */ ///@{
@@ -34,6 +35,7 @@ public:
   virtual void Exit( StateStack* caller );
   virtual void Update( float fDeltaTimeStep, StateStack* pCaller );
   virtual void Render() const;
+  void KeyPressed( KeyCode key, uint32, Flags<ModKey> ) override;
   //@}
 
   /** \name Accessors */ ///@{
