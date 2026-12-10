@@ -20,7 +20,7 @@ cc_library(
         exclude = ["Platform/Linux/**", "Platform/Win32/**", "Window/Win32/**"],
     ) + select({
         "@platforms//os:windows": glob(["Platform/Win32/*.cpp", "Window/Win32/*.cpp"]),
-        "@platforms//os:linux": ["Platform/Linux/Clock.cpp"],
+        "@platforms//os:linux": glob(["Platform/Linux/*.cpp"]),
         "//conditions:default": [],
     }),
     hdrs = glob([
@@ -45,6 +45,7 @@ cc_library(
 
     linkopts = select({
         "@platforms//os:windows": ["user32.lib"],
+        "@platforms//os:linux": ["-lSDL2", "-ldl"],
         "//conditions:default": [],
     }),
 

@@ -53,6 +53,15 @@ std::filesystem::path DetectWorkspaceFromManifest()
 
 std::filesystem::path WorkspaceRoot()
 {
+  const char* runfiles = std::getenv( "TEST_SRCDIR" );
+  const char* workspace = std::getenv( "TEST_WORKSPACE" );
+  if ( runfiles && workspace )
+  {
+    const auto root = std::filesystem::path( runfiles ) / workspace;
+    if ( std::filesystem::exists( root / "Samples/AlphaQuad/BUILD.bazel" ) )
+      return root;
+  }
+
   if ( const char* envRoot = std::getenv( "BUILD_WORKSPACE_DIRECTORY" ); envRoot != nullptr )
   {
     const std::filesystem::path root( envRoot );
@@ -109,9 +118,10 @@ TEST( AlphaQuadSample, BuildBazelIsCorrect )
   ExpectRegex( content, "srcs\\s*=\\s*\\[[^\\]]*\"main\\.cpp\"" );
   ExpectRegex( content, "data\\s*=\\s*\\[[^\\]]*\\.glsl" );
   ExpectRegex( content, "//RenderSystems/GL:nebulous_gl3" );
-  ExpectRegex( content, "deps\\s*=\\s*\\[[^\\]]*//Source/Nebulae:nebulae" );
-  ExpectRegex( content, "linkopts\\s*=\\s*\\[[^\\]]*/SUBSYSTEM:WINDOWS" );
-  ExpectRegex( content, "linkopts\\s*=\\s*\\[[^\\]]*/ENTRY:WinMainCRTStartup" );
+  ExpectRegex( content, "//RenderSystems/GL:libnebulous_gl3\\.so" );
+  ExpectRegex( content, "deps\\s*=\\s*\\[[^\\]]*//Source/Nebulae/Alpha:alpha" );
+  ExpectRegex( content, "@platforms//os:windows[^\\]]*/SUBSYSTEM:WINDOWS" );
+  ExpectRegex( content, "@platforms//os:windows[^\\]]*/ENTRY:WinMainCRTStartup" );
 }
 
 TEST( AlphaQuadSample, MainCppHasRequiredStructure )
@@ -129,7 +139,8 @@ TEST( AlphaQuadSample, MainCppHasRequiredStructure )
   const std::string& implContent = *implFile;
 
   // main.cpp checks
-  ExpectRegex( mainContent, "Win32Platform\\.h" );
+  ExpectRegex( mainContent, "Platform/Platform\\.h" );
+  ExpectRegex( mainContent, "int main\\s*\\(" );
   EXPECT_FALSE( std::regex_search( mainContent, std::regex( "#include\\s*[<\"](?:[^\"\\n]*Beta[^\"\\n]*)[>\"]" ) ) )
     << "main.cpp must not include Beta headers.";
 

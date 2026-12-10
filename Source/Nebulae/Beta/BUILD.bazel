@@ -39,5 +39,6 @@ cc_library(
         "@jsoncpp",
         "//third_party/utfcpp:utfcpp",
     ],
+    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
 )

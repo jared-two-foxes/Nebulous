@@ -9,6 +9,9 @@
 // #include <OpenGLES/ES2/glext.h>
 #elif NE_PLATFORM == NE_PLATFORM_WIN32
 #include <gl/gl.h>
+#elif NE_PLATFORM == NE_PLATFORM_LINUX
+#define GL_GLEXT_LEGACY
+#include <GL/gl.h>
 #endif
 
 #include <glext.h>

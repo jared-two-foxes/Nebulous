@@ -16,11 +16,12 @@ class Window;
 // This value is incremented whenever there are ABI breaking changes.
 #define NE_PLUGIN_API_VERSION 2
 
-#ifdef WIN32
-#define NE_PLUGIN_EXPORT extern "C" __declspec( dllexport )
+#if NE_PLATFORM == NE_PLATFORM_WIN32
+#define NE_PLUGIN_VISIBILITY __declspec( dllexport )
 #else
-#define NE_PLUGIN_EXPORT // empty
+#define NE_PLUGIN_VISIBILITY __attribute__( ( visibility( "default" ) ) )
 #endif
+#define NE_PLUGIN_EXPORT extern "C" NE_PLUGIN_VISIBILITY
 
 // Define a type for the static function pointer.
 NE_EXTERN typedef RenderSystem* ( *LPFNCREATERENDERDEVICE )( std::shared_ptr<FileSystem>, std::shared_ptr<Window> );
@@ -50,7 +51,7 @@ inline void ValidatePluginApiVersion( const PluginDetails& plugin )
 #define NE_RENDERER_PLUGIN( classType, pluginName, pluginVersion ) \
   extern "C"                                                       \
   {                                                                \
-    NE_PLUGIN_EXPORT Nebulae::PluginDetails exports = {            \
+    NE_PLUGIN_VISIBILITY Nebulae::PluginDetails exports = {            \
       NE_STANDARD_PLUGIN_STUFF,                                    \
       #classType,                                                  \
       pluginName,                                                  \

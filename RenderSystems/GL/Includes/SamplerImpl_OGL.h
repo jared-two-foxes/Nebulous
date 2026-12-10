@@ -1,7 +1,7 @@
 #ifndef NEBULAE_RENDERSYSTEMS_GL_SAMPLERIMPL_OGL_H_
 #define NEBULAE_RENDERSYSTEMS_GL_SAMPLERIMPL_OGL_H_
 
-#include <Config.h>
+#include <config.h>
 
 #include <Nebulae/Alpha/Sampler/Sampler.h>
 

@@ -1,45 +1,41 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 # ============================================================================
-# BUILD.bazel — Nebulous GL 3.0 Render Plugin (DLL)
+# BUILD.bazel — Nebulous GL 3.0 Render Plugin
 # RenderSystems/GL/BUILD.bazel
 # ============================================================================
 #
-# Phase 6 of Bazel migration. Produces nebulous_gl3.dll loaded at runtime
-# by Alpha::CreateRenderSystem() for the OPENGL_3 renderer type.
-#
-# Depends on: Common (via Alpha), Alpha, opengl32.lib (Windows SDK)
+# CreateRenderSystem() loads nebulous_gl3.dll on Windows and libnebulous_gl3.so on Linux.
 # ============================================================================
 
 cc_library(
     name = "gl_renderer_core",
     srcs = glob(
         ["Sources/**/*.cpp"],
-        exclude = ["Sources/Win32/**"],
+        exclude = ["Sources/Win32/**", "Sources/SDLContext.cpp"],
     ) + select({
         "@platforms//os:windows": glob(["Sources/Win32/**/*.cpp"]),
+        "@platforms//os:linux": ["Sources/SDLContext.cpp"],
         "//conditions:default": [],
     }) + [
         "config.h",
         "glext.h",
     ],
     hdrs = glob(["Includes/**/*.h"]),
-    includes = ["."],  # for <Config.h>, <glext.h>, <Includes/...>
+    includes = ["."],  # for <config.h>, <glext.h>, <Includes/...>
     features = ["-layering_check"],
-    copts = [
-        "/DWIN32",
-        "/DUNICODE",
-        "/D_UNICODE",
-    ],
-    linkopts = [
-        "opengl32.lib",
-        "user32.lib",
-        "gdi32.lib",
-    ],
+    copts = select({
+        "@platforms//os:windows": ["/DWIN32", "/DUNICODE", "/D_UNICODE"],
+        "//conditions:default": [],
+    }),
+    linkopts = select({
+        "@platforms//os:windows": ["opengl32.lib", "user32.lib", "gdi32.lib"],
+        "@platforms//os:linux": ["-lGL"],
+        "//conditions:default": [],
+    }),
     deps = [
         "//Source/Nebulae/Alpha:alpha",
     ],
-    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
 )
 
@@ -63,5 +59,16 @@ cc_binary(
     ],
     linkshared = True,
     target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "libnebulous_gl3.so",
+    srcs = ["main.cpp"],
+    includes = ["."],
+    features = ["-layering_check"],
+    deps = [":gl_renderer_core"],
+    linkshared = True,
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//visibility:public"],
 )

@@ -35,6 +35,5 @@ cc_library(
         "//Source/Nebulae/Common:common",
         "@libpng",
     ],
-    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
 )

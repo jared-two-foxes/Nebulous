@@ -5,12 +5,12 @@
 #include <Nebulae/Common/FileSystem/FileSystem.h>
 
 
-PFNGLCOMPILESHADERPROC glCompileShader = NULL;
-PFNGLCREATESHADERPROC glCreateShader = NULL;
-PFNGLDELETESHADERPROC glDeleteShader = NULL;
-PFNGLGETSHADERIVPROC glGetShaderiv = NULL;
-PFNGLGETSHADERINFOLOGPROC glGetShaderInfoLog = NULL;
-PFNGLSHADERSOURCEPROC glShaderSource = NULL;
+PFNGLCOMPILESHADERPROC glCompileShaderProc = NULL;
+PFNGLCREATESHADERPROC glCreateShaderProc = NULL;
+PFNGLDELETESHADERPROC glDeleteShaderProc = NULL;
+PFNGLGETSHADERIVPROC glGetShaderivProc = NULL;
+PFNGLGETSHADERINFOLOGPROC glGetShaderInfoLogProc = NULL;
+PFNGLSHADERSOURCEPROC glShaderSourceProc = NULL;
 
 using namespace Nebulae;
 
@@ -34,12 +34,12 @@ char* file_contents( File& file, GLint* iLength )
 
 void HardwareShaderImpl_OGL::initiateFunctions( const GLContext& context )
 {
-  glCompileShader = context.LoadProc<PFNGLCOMPILESHADERPROC>( "glCompileShader" );
-  glCreateShader = context.LoadProc<PFNGLCREATESHADERPROC>( "glCreateShader" );
-  glDeleteShader = context.LoadProc<PFNGLDELETESHADERPROC>( "glDeleteShader" );
-  glGetShaderiv = context.LoadProc<PFNGLGETSHADERIVPROC>( "glGetShaderiv" );
-  glGetShaderInfoLog = context.LoadProc<PFNGLGETSHADERINFOLOGPROC>( "glGetShaderInfoLog" );
-  glShaderSource = context.LoadProc<PFNGLSHADERSOURCEPROC>( "glShaderSource" );
+  glCompileShaderProc = context.LoadProc<PFNGLCOMPILESHADERPROC>( "glCompileShader" );
+  glCreateShaderProc = context.LoadProc<PFNGLCREATESHADERPROC>( "glCreateShader" );
+  glDeleteShaderProc = context.LoadProc<PFNGLDELETESHADERPROC>( "glDeleteShader" );
+  glGetShaderivProc = context.LoadProc<PFNGLGETSHADERIVPROC>( "glGetShaderiv" );
+  glGetShaderInfoLogProc = context.LoadProc<PFNGLGETSHADERINFOLOGPROC>( "glGetShaderInfoLog" );
+  glShaderSourceProc = context.LoadProc<PFNGLSHADERSOURCEPROC>( "glShaderSource" );
 }
 
 HardwareShaderImpl_OGL::HardwareShaderImpl_OGL( const std::string& strFileName, HardwareShaderType eType )
@@ -62,7 +62,7 @@ bool HardwareShaderImpl_OGL::Load( File& is )
   //
   GLenum type = m_type == PIXEL_SHADER ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER;
 
-  m_iHandle = glCreateShader( type );
+  m_iHandle = glCreateShaderProc( type );
   CheckForGLError();
 
   //
@@ -70,7 +70,7 @@ bool HardwareShaderImpl_OGL::Load( File& is )
   //
   GLint iFileLen;
   char* szFileContents = file_contents( is, &iFileLen );
-  glShaderSource( m_iHandle, 1, (const GLchar**)&szFileContents, NULL );
+  glShaderSourceProc( m_iHandle, 1, (const GLchar**)&szFileContents, NULL );
   CheckForGLError();
 
   delete[] szFileContents;
@@ -79,26 +79,26 @@ bool HardwareShaderImpl_OGL::Load( File& is )
   //
   // Compile the shader source.
   //
-  glCompileShader( m_iHandle );
+  glCompileShaderProc( m_iHandle );
   CheckForGLError();
 
   GLint iStatus;
-  glGetShaderiv( m_iHandle, GL_COMPILE_STATUS, &iStatus );
+  glGetShaderivProc( m_iHandle, GL_COMPILE_STATUS, &iStatus );
   if ( iStatus == GL_FALSE )
   {
     std::string msg = "Failed to compile shader '" + m_fileName + "':\n";
 
     GLint iLen;
-    glGetShaderiv( m_iHandle, GL_INFO_LOG_LENGTH, &iLen );
+    glGetShaderivProc( m_iHandle, GL_INFO_LOG_LENGTH, &iLen );
 
     char* szLog = new char[iLen];
-    glGetShaderInfoLog( m_iHandle, iLen, NULL, szLog );
+    glGetShaderInfoLogProc( m_iHandle, iLen, NULL, szLog );
     msg += szLog;
     delete[] szLog;
 
     NE_LOG_ERROR( "RenderSystem", "%s", msg.c_str() );
 
-    glDeleteShader( m_iHandle );
+    glDeleteShaderProc( m_iHandle );
 
     return false;
   }

@@ -134,7 +134,7 @@ cc_test(
     size = "small",
     srcs = ["AlphaQuad_test.cpp"],
     deps = [":test_main"],
-    data = [":test_assets"],
+    data = [":test_assets", "//Samples/AlphaQuad:sample_sources"],
     visibility = ["//visibility:public"],
 )
 

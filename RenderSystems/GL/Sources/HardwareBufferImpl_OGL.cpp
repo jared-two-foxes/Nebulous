@@ -2,23 +2,23 @@
 #include "Includes/HardwareBufferImpl_OGL.h"
 #include <Includes/GLContext.h>
 
-PFNGLBINDBUFFERPROC glBindBuffer = NULL;
-PFNGLDELETEBUFFERSPROC glDeleteBuffers = NULL;
-PFNGLGENBUFFERSPROC glGenBuffers = NULL;
-PFNGLBUFFERDATAPROC glBufferData = NULL;
-PFNGLMAPBUFFERPROC glMapBuffer = NULL;
-PFNGLUNMAPBUFFERPROC glUnmapBuffer = NULL;
+PFNGLBINDBUFFERPROC glBindBufferProc = NULL;
+PFNGLDELETEBUFFERSPROC glDeleteBuffersProc = NULL;
+PFNGLGENBUFFERSPROC glGenBuffersProc = NULL;
+PFNGLBUFFERDATAPROC glBufferDataProc = NULL;
+PFNGLMAPBUFFERPROC glMapBufferProc = NULL;
+PFNGLUNMAPBUFFERPROC glUnmapBufferProc = NULL;
 
 using namespace Nebulae;
 
 void HardwareBufferImpl_OGL::initiateFunctions( const GLContext& context )
 {
-  glBindBuffer = context.LoadProc<PFNGLBINDBUFFERPROC>( "glBindBuffer" );
-  glDeleteBuffers = context.LoadProc<PFNGLDELETEBUFFERSPROC>( "glDeleteBuffers" );
-  glGenBuffers = context.LoadProc<PFNGLGENBUFFERSPROC>( "glGenBuffers" );
-  glBufferData = context.LoadProc<PFNGLBUFFERDATAPROC>( "glBufferData" );
-  glMapBuffer = context.LoadProc<PFNGLMAPBUFFERPROC>( "glMapBuffer" );
-  glUnmapBuffer = context.LoadProc<PFNGLUNMAPBUFFERPROC>( "glUnmapBuffer" );
+  glBindBufferProc = context.LoadProc<PFNGLBINDBUFFERPROC>( "glBindBuffer" );
+  glDeleteBuffersProc = context.LoadProc<PFNGLDELETEBUFFERSPROC>( "glDeleteBuffers" );
+  glGenBuffersProc = context.LoadProc<PFNGLGENBUFFERSPROC>( "glGenBuffers" );
+  glBufferDataProc = context.LoadProc<PFNGLBUFFERDATAPROC>( "glBufferData" );
+  glMapBufferProc = context.LoadProc<PFNGLMAPBUFFERPROC>( "glMapBuffer" );
+  glUnmapBufferProc = context.LoadProc<PFNGLUNMAPBUFFERPROC>( "glUnmapBuffer" );
 }
 
 
@@ -53,7 +53,7 @@ HardwareBufferImpl_OGL::~HardwareBufferImpl_OGL()
 {
   if ( m_iHandle != 0 )
   {
-    glDeleteBuffers( 1, &m_iHandle );
+    glDeleteBuffersProc( 1, &m_iHandle );
     m_iHandle = 0;
   }
 }
@@ -62,7 +62,7 @@ HardwareBufferImpl_OGL::~HardwareBufferImpl_OGL()
 void HardwareBufferImpl_OGL::Bind()
 {
   // Bind the buffer to the appropriate buffer slot.
-  glBindBuffer( m_iOpenGlBindFlags, m_iHandle );
+  glBindBufferProc( m_iOpenGlBindFlags, m_iHandle );
   CheckForGLError();
 }
 
@@ -82,7 +82,7 @@ bool HardwareBufferImpl_OGL::Load()
     m_iOpenGlBindFlags = GL_UNIFORM_BUFFER;
   }
 
-  glGenBuffers( 1, &m_iHandle );
+  glGenBuffersProc( 1, &m_iHandle );
   CheckForGLError();
 
   WriteData( 0, m_SizeInBytes, m_SysMem, false );
@@ -99,7 +99,7 @@ void HardwareBufferImpl_OGL::WriteData( std::size_t offset, std::size_t length, 
   const void* pBuffer = static_cast<const unsigned char*>( pSource ) + offset;
 
   // Load the data into the buffer.
-  glBufferData( m_iOpenGlBindFlags, length, pBuffer,
+  glBufferDataProc( m_iOpenGlBindFlags, length, pBuffer,
                 m_iOpenGlUsage ); //< this could be using glBufferSubData for existing buffers?
   CheckForGLError();
 }
@@ -116,7 +116,7 @@ void* HardwareBufferImpl_OGL::Lock( std::size_t offset, size_t length, LockOptio
   if ( ( options & HBL_DISCARD ) == HBL_DISCARD )
   {
     // Discard the buffer
-    glBufferData( GL_ARRAY_BUFFER, m_SizeInBytes, NULL, GetGLUsage( m_Usage ) );
+    glBufferDataProc( GL_ARRAY_BUFFER, m_SizeInBytes, NULL, GetGLUsage( m_Usage ) );
     CheckForGLError();
   }
 
@@ -133,7 +133,7 @@ void* HardwareBufferImpl_OGL::Lock( std::size_t offset, size_t length, LockOptio
     access = GL_READ_WRITE;
   }
 
-  void* pBuffer = glMapBuffer( GL_ARRAY_BUFFER, access );
+  void* pBuffer = glMapBufferProc( GL_ARRAY_BUFFER, access );
   CheckForGLError();
 
   NE_ASSERT( pBuffer != nullptr, "Vertex Buffer: Out of memory" );
@@ -153,7 +153,7 @@ void HardwareBufferImpl_OGL::Unlock()
   Bind();
 
   // let buffer know that we are done modifying data.
-  glUnmapBuffer( m_iOpenGlBindFlags );
+  glUnmapBufferProc( m_iOpenGlBindFlags );
 
   CheckForGLError();
 }
