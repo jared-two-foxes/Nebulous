@@ -1,6 +1,6 @@
 
 #include "MotionSystem.h"
-#include "Samples/Entity/Entities/Boid.h"
+#include "Entities/Boid.h"
 #include <Nebulae/Beta/Debug/DebugUtil.h>
 
 namespace Sample

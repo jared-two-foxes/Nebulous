@@ -48,6 +48,7 @@ jobs:
       - name: Run Linux tests
         run: >-
           bazel test --ignore_dev_dependency --lockfile_mode=off --test_output=errors
-          //tests:common_tests //tests:alpha_tests //tests:alphaquad_tests //tests:alphaquad_behavioral_tests
-      - name: Build AlphaQuad
-        run: bazel build --ignore_dev_dependency --lockfile_mode=off //Samples/AlphaQuad:alpha_quad
+          //tests:common_tests //tests:alpha_tests //tests:beta_tests
+          //tests:alphaquad_tests //tests:alphaquad_behavioral_tests
+      - name: Build all samples
+        run: bazel build --ignore_dev_dependency --lockfile_mode=off --keep_going //Samples/...

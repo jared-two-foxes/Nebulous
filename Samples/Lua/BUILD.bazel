@@ -17,3 +17,23 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 #     data = glob(["Assets/**/*"]),
 #     deps = ["//Source/Nebulae:nebulae"],
 # )
+
+filegroup(
+    name = "gui_assets",
+    srcs = [
+        "Assets/default.png",
+        "Assets/fonts/consola.ttf",
+        "Assets/fonts/consolab.ttf",
+        "Assets/fonts/consolai.ttf",
+        "Assets/gradient.png",
+        "Assets/textures/menu_btn_play.png",
+        "Assets/white.png",
+    ],
+    visibility = ["//Samples/GuiTest:__pkg__"],
+)
+
+filegroup(
+    name = "white_texture",
+    srcs = ["Assets/white.png"],
+    visibility = ["//Samples/Entity:__pkg__"],
+)

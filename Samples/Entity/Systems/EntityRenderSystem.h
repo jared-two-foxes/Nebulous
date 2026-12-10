@@ -46,9 +46,10 @@ private:
 private:
   RenderDevicePtr m_renderer;                  ///< The render device object.
   CameraPtr m_camera;                          ///< The position and state from which the user views the world.
-  std::vector<Nebulae::Material*> m_materials; ///< A list of available material objects.
+  std::unique_ptr<Nebulae::Material> m_material;
   Nebulae::SceneGraph* m_sceneGraph;           ///< The current scene layout.
   Nebulae::SpriteAtlasManager* m_atlasManager; ///< The atlas controller class.
+  std::vector<Actor> m_actorStorage;
   std::vector<Actor*> m_actors;                ///< A list of all of the active actors in the world.
   std::vector<Actor*> m_unusedActors;          ///< A list of all of the currently unused actor objects.
 
@@ -56,7 +57,7 @@ public:
   EntityRenderSystem( const RenderDevicePtr& renderer );
   ~EntityRenderSystem();
 
-  void Init( uint32 count );
+  bool Init( uint32 count, const std::shared_ptr<Nebulae::FileSystem>& fileSystem );
   void Render( const std::vector<Entity*>& entities );
   void ApplyTintFactor( Entity& entity, float factor );
   void ApplyTintColour( Entity& entity, Nebulae::Colour colour );

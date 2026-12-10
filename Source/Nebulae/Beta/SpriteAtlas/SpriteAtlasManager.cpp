@@ -29,7 +29,11 @@ SpriteAtlasManager::~SpriteAtlasManager()
 SpriteAtlas* SpriteAtlasManager::Create( const std::string& name )
 {
   SpriteAtlas* res = new SpriteAtlas( name, m_renderSystem );
-  res->Load( m_fileSystem->Open( NE_DEFAULT_ROOTDEVICE, name ) );
+  if ( auto* file = m_fileSystem->Open( NE_DEFAULT_ROOTDEVICE, name ) )
+  {
+    res->Load( file );
+    m_fileSystem->Close( file );
+  }
 
   addImpl( res );
 

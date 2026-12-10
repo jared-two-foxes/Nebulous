@@ -100,6 +100,8 @@ File* FileSystem::Open( const char* devices, const std::string& path, Mode mode 
   return file;
 }
 
+void FileSystem::Close( File* file ) { delete file; }
+
 void FileSystem::Mount( const std::string& type, FileDevice* device )
 {
   // Add to DeviceList if it is not already registered.

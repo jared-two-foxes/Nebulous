@@ -3,8 +3,6 @@
 #include "States/SampleState.h"
 
 #include <Nebulae/Common/Common.h>
-#include <Nebulae/Common/FileSystem/DiskFileDevice.h>
-#include <Nebulae/Common/Platform/Win32/Win32Platform.h>
 
 #include <Nebulae/Beta/StateStack/StateStack.h>
 
@@ -12,22 +10,19 @@ using namespace Nebulae;
 using namespace Sample;
 
 
-int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int nShowCmd )
+#if NE_PLATFORM == NE_PLATFORM_WIN32
+int WINAPI WinMain( HINSTANCE, HINSTANCE, LPSTR, int )
+#else
+int main()
+#endif
 {
-  int retVal = 0;
-
   StateStack app;
   app.Initiate();
-
-#if !defined( USE_ZIPDEVICE_AS_DEFAULT_ROOT )
-  Platform::FileSystemPtr fileSystem = app.GetPlatform()->GetFileSystem();
-  fileSystem->Mount( "disk", new DiskFileDevice( "..//..//Samples//Entity//Assets" ) );
-#else
-  NE_ASSERT( false, "Zip device is not supported for example." );
-#endif
+  if ( !app.IsInitialized() )
+    return 1;
 
   app.PushState( new SampleState() );
   app.Run();
 
-  return retVal;
+  return 0;
 }

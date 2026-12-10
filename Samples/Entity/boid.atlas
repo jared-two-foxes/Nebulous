@@ -1,0 +1,6 @@
+{
+  "meta": { "image": "white.png", "size": { "w": 187, "h": 63 } },
+  "frames": [
+    { "filename": "module0", "frame": { "x": 75, "y": 20, "w": 10, "h": 10 }, "rotated": false, "trimmed": false }
+  ]
+}

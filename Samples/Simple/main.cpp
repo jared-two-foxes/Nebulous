@@ -6,7 +6,11 @@
 
 using namespace Nebulae;
 
-int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int nShowCmd )
+#if NE_PLATFORM == NE_PLATFORM_WIN32
+int WINAPI WinMain( HINSTANCE, HINSTANCE, LPSTR, int )
+#else
+int main()
+#endif
 {
   Logger logger( "Application", Level::Trace );
   logger.AddSink( std::make_shared<FileSink>( "nebulous_debug.log" ), Level::Trace );
@@ -17,6 +21,9 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int nShowCm
   // Create the application.
   StateStack app;
   app.Initiate( 800, 600 );
+  if ( !app.IsInitialized() )
+    return 1;
+
   app.PushState( new Sample::SimpleState( "Simple" ) );
   app.Run();
 

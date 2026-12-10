@@ -1,7 +1,7 @@
 #ifndef NEBULAE_ENTITY_COMPONENTS_PLACEMENTCOMPONENT_H_
 #define NEBULAE_ENTITY_COMPONENTS_PLACEMENTCOMPONENT_H_
 
-#include <Samples/Entity/Core/Component.h>
+#include <Core/Component.h>
 
 namespace Sample
 {

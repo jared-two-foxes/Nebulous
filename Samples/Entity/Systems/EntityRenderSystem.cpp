@@ -1,8 +1,11 @@
 
 #include "EntityRenderSystem.h"
-#include "Samples/Entity/Entities/Boid.h"
+#include "Entities/Boid.h"
+#include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 #include <Nebulae/Beta/Application/Application.h>
 #include <Nebulae/Beta/Camera/Camera.h>
+#include <Nebulae/Beta/Material/Material.h>
+#include <Nebulae/Beta/SpriteAtlas/SpriteAtlas.h>
 #include <Nebulae/Beta/Scene/SceneGraph.h>
 #include <Nebulae/Beta/Scene/SceneNode.h>
 #include <Nebulae/Beta/Scene/SpriteAtlasUtils.h>
@@ -27,11 +30,12 @@ EntityRenderSystem::~EntityRenderSystem()
 ///
 ///
 {
-  ///@todo [jared.watt 09-08-2013] we are currently leaking actor objects!
+  delete m_sceneGraph;
+  delete m_atlasManager;
 }
 
 
-void EntityRenderSystem::Init( uint32 count )
+bool EntityRenderSystem::Init( uint32 count, const std::shared_ptr<FileSystem>& fileSystem )
 ///
 /// Generates all internal structures.
 ///
@@ -45,17 +49,35 @@ void EntityRenderSystem::Init( uint32 count )
   Vector4 vLookAt( 0.0f, 0.0f, 0.0f );
   Vector4 vUp( 0.0f, 1.0f, 0.0f );
   m_camera->LookAt( vCameraEye, vLookAt, vUp );
-  m_camera->SetOrtho( 800.0f, 600.0f, 0.1f, 100.0f );
+  m_camera->SetOrtho( 800.0f, 600.0f, 0.1f, 1000.0f );
+
+  auto* vertexShader = m_renderer->CreateShader( "boid_vs.glsl", VERTEX_SHADER );
+  auto* fragmentShader = m_renderer->CreateShader( "boid_fs.glsl", PIXEL_SHADER );
+  if ( !vertexShader || !vertexShader->IsLoaded() || !fragmentShader || !fragmentShader->IsLoaded() )
+    return false;
+
+  m_renderer->SetShaders( vertexShader, fragmentShader );
+  m_material = std::make_unique<Material>( "Boid" );
+  auto* pass = m_material->CreatePass();
+  pass->SetVertexShader( vertexShader );
+  pass->SetPixelShader( fragmentShader );
+  m_material->RefreshUniformSchemas( m_renderer.get() );
+  pass->SetBlendState( BlendState{ true } );
+
+  m_atlasManager = new SpriteAtlasManager( fileSystem, m_renderer );
+  auto* atlas = m_atlasManager->Create( "boid.atlas" );
+  if ( !atlas || !atlas->FindModuleSubTexture( "module0" ) )
+    return false;
 
   // create the scene graph.
   m_sceneGraph = new SceneGraph( m_renderer );
   m_sceneGraph->Initialize();
 
   // generate all the scene actors
-  Actor* actorArray = new Actor[count];
+  m_actorStorage.resize( count );
   for ( uint32 i = 0; i < count; ++i )
   {
-    Actor& actor = actorArray[i];
+    Actor& actor = m_actorStorage[i];
     actor.identifier = static_cast<uint32>( -1 );
     actor.node = m_sceneGraph->GetRootSceneNode()->CreateChild();
     actor.node->SetVisible( false );
@@ -63,7 +85,7 @@ void EntityRenderSystem::Init( uint32 count )
     m_unusedActors.push_back( &actor );
   }
 
-  m_atlasManager = new SpriteAtlasManager( nullptr, m_renderer ); //< @todo - need to pass the FileSystem ptr here.
+  return true;
 }
 
 
@@ -105,15 +127,8 @@ void EntityRenderSystem::Render( const std::vector<Entity*>& entities )
       actor->identifier = boid->GetIdentifier();
       actor->node->SetVisible( true );
 
-      SpriteAtlas* atlas = m_atlasManager->GetByName( "sparkle_01.atlas" );
-      if ( !atlas )
-      {
-        atlas = m_atlasManager->Create( "sparkle_01.atlas" );
-      }
-
-      //@todo [jared.watt 09-08-2013] this is here cause its convienent not cause its good.
-      SpriteAtlasUtils::AttachFrameToNode( m_renderer, nullptr, actor->node, atlas,
-                                           "module0" ); //< @todo - need to pass the material object here.
+      auto* atlas = m_atlasManager->GetByName( "boid.atlas" );
+      SpriteAtlasUtils::AttachFrameToNode( m_renderer, m_material.get(), actor->node, atlas, "module0" );
 
       m_actors.push_back( actor );
     }

@@ -17,7 +17,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 cc_library(
     name = "entity_components",
     hdrs = glob(["Components/*.h"]),
-    deps = ["//Source/Nebulae:nebulae"],
+    deps = [":entity_core", "//Source/Nebulae:nebulae"],
     visibility = ["//visibility:public"],
 )
 
@@ -25,13 +25,14 @@ cc_library(
 cc_library(
     name = "entity_entities",
     hdrs = glob(["Entities/*.h"]),
-    deps = ["//Source/Nebulae:nebulae"],
+    deps = [":entity_components", ":entity_core", "//Source/Nebulae:nebulae"],
     visibility = ["//visibility:public"],
 )
 
 # Core ECS framework
 cc_library(
     name = "entity_core",
+    includes = ["."],
     srcs = glob(["Core/*.cpp"]),
     hdrs = glob(["Core/*.h"]),
     deps = ["//Source/Nebulae:nebulae"],
@@ -69,9 +70,14 @@ cc_library(
 cc_binary(
     name = "entity",
     srcs = glob(["*.cpp", "*.h"], allow_empty = True),
-    data = glob(["*.glsl", "*.vsh", "*.fsh", "*.png"], allow_empty = True) + ["//RenderSystems/GL:nebulous_gl3"],
-    linkopts = ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
-    target_compatible_with = ["@platforms//os:windows"],
+    data = glob(["*.glsl", "*.vsh", "*.fsh", "*.atlas"], allow_empty = True) + select({
+        "@platforms//os:linux": ["//RenderSystems/GL:libnebulous_gl3.so"],
+        "//conditions:default": ["//RenderSystems/GL:nebulous_gl3"],
+    }) + ["//Samples/Lua:white_texture"],
+    linkopts = select({
+        "@platforms//os:windows": ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
     deps = [
         ":entity_components",

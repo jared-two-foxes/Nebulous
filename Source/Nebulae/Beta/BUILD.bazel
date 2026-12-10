@@ -9,6 +9,12 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
+filegroup(
+    name = "legacy_uniform_parameters_sources",
+    srcs = glob(["Scene/UniformParameters.h", "Scene/UniformParameters.cpp"], allow_empty = True),
+    visibility = ["//tests:__pkg__"],
+)
+
 cc_library(
     name = "beta",
     srcs = glob(
