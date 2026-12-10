@@ -1,100 +1,82 @@
-// Alpha.cpp
-
 #include <Nebulae/Alpha/Alpha.h>
-
-#include <Nebulae/Common/FileSystem/ManifestDiskFileDevice.h>
-#include <Nebulae/Common/Platform/SharedLibrary.h>
-#include <Nebulae/Common/Platform/ExecutablePath.h>
 
 #include <Nebulae/Alpha/Plugin/PluginAccessor.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
+#include <Nebulae/Common/FileSystem/ManifestDiskFileDevice.h>
+#include <Nebulae/Common/Platform/ExecutablePath.h>
+#include <Nebulae/Common/Platform/SharedLibrary.h>
 
-#include <cstdlib>
-#include <fstream>
-#include <string>
+#include <algorithm>
+#include <array>
+#include <filesystem>
 
-std::wstring plugin_names[] = { L"nebulous_gl3", L"nebulous_gl3", L"nebulous_vulcan", L"nebulous_gles_2_0" };
+namespace
+{
+template <typename T> T LoadSymbol( Nebulae::SharedLibrary& library, const char* name )
+{
+  void* address = nullptr;
+  return library.Symbol( name, &address ) == 0 ? reinterpret_cast<T>( address ) : nullptr;
+}
+}
 
 std::shared_ptr<Nebulae::RenderSystem> CreateRenderSystem( RenderSystemType type,
-                                                           std::shared_ptr<Nebulae::FileSystem> fileSystem,
-                                                           std::shared_ptr<Nebulae::Window> window )
+                                                        std::shared_ptr<Nebulae::FileSystem> fileSystem,
+                                                        std::shared_ptr<Nebulae::Window> window )
 {
-  // Set the plugin shared library location
-  std::wstring path = plugin_names[type];
+  constexpr std::array pluginNames{ "nebulous_gl3", "nebulous_gl3", "nebulous_vulcan", "nebulous_gles_2_0" };
+  const auto index = static_cast<std::size_t>( type );
+  if ( index >= pluginNames.size() )
+    return {};
 
-#if WIN32
-  path += L".dll";
+#if NE_PLATFORM == NE_PLATFORM_WIN32
+  const std::string name = std::string( pluginNames[index] ) + ".dll";
 #else
-  path += L".so";
+  const std::string name = "lib" + std::string( pluginNames[index] ) + ".so";
 #endif
+
+  auto library = std::make_shared<Nebulae::SharedLibrary>();
+  const auto runfile = Nebulae::ManifestDiskFileDevice::ResolveRunfile( name );
+  const auto executable = Nebulae::GetExecutablePath();
+  const std::array paths{
+    std::filesystem::path( runfile ),
+    std::filesystem::path( name ),
+    std::filesystem::path( "RenderSystems/GL" ) / name,
+    executable.empty() ? std::filesystem::path{} : executable.parent_path() / name,
+  };
+  const auto opened = std::find_if( paths.begin(), paths.end(), [&]( const auto& path ) {
+    return !path.empty() && library->Open( path ) == 0;
+  } );
+  if ( opened == paths.end() )
+  {
+    NE_LOG_ERROR( "RenderSystem", "Could not load renderer plugin {}", name );
+    return {};
+  }
+
+  const auto info = LoadSymbol<const Nebulae::PluginDetails*>( *library, "exports" );
+  const auto create = LoadSymbol<Nebulae::LPFNCREATERENDERDEVICE>( *library, "CreateRenderer" );
+  const auto destroy = LoadSymbol<Nebulae::LPFNDESTROYRENDERDEVICE>( *library, "DestroyRenderer" );
+  const auto setLogger = LoadSymbol<Nebulae::LPFNSETLOGGER>( *library, "SetLogger" );
+  if ( !info || !create || !destroy || !setLogger )
+  {
+    NE_LOG_ERROR( "RenderSystem", "Renderer plugin {} is missing required exports", name );
+    return {};
+  }
 
   try
   {
-    // Load the shared library
-    Nebulae::SharedLibrary lib;
-    int error = -1;
-
-    // Use ManifestDiskFileDevice to resolve DLL via Bazel runfiles manifest
-    {
-      std::string narrowPath( path.begin(), path.end() );
-      std::string absPath = Nebulae::ManifestDiskFileDevice::ResolveRunfile( narrowPath );
-      if ( !absPath.empty() )
-      {
-        std::wstring widePath( absPath.begin(), absPath.end() );
-        error = lib.Open( widePath );
-      }
-    }
-
-    // If manifest lookup failed, try bare filename
-    if ( error != 0 )
-    {
-      error = lib.Open( path );
-    }
-
-    // If bare filename fails, try runfiles-relative path (Bazel run)
-    if ( error != 0 )
-    {
-      std::wstring runfilesPath = L"RenderSystems/GL/" + path;
-      error = lib.Open( runfilesPath );
-    }
-
-    // If runfiles path also fails, try exe-directory path (manual deployment)
-    if ( error != 0 )
-    {
-      const auto executable = Nebulae::GetExecutablePath();
-      if ( !executable.empty() )
-      {
-        error = lib.Open( ( executable.parent_path() / path ).wstring() );
-      }
-    }
-
-    // If all attempts failed, return nullptr gracefully instead of crashing
-    if ( error != 0 )
-    {
-      return std::shared_ptr<Nebulae::RenderSystem>();
-    }
-
-    // Get plugin descriptor and exports
-    Nebulae::PluginDetails* info;
-    lib.Symbol( "exports", reinterpret_cast<void**>( &info ) );
-
-    // API Version checking
     Nebulae::ValidatePluginApiVersion( *info );
+    setLogger( NE_GetModuleLogger() );
+    auto* renderer = create( fileSystem, window );
+    if ( !renderer )
+      return {};
 
-    Nebulae::LPFNCREATERENDERDEVICE CreateRenderDevice;
-    lib.Symbol( "CreateRenderer", (void**)&CreateRenderDevice );
-
-    Nebulae::LPFNSETLOGGER SetLoggerFunc;
-    lib.Symbol( "SetLogger", (void**)&SetLoggerFunc );
-    SetLoggerFunc( NE_GetModuleLogger() );
-
-    return std::shared_ptr<Nebulae::RenderSystem>( CreateRenderDevice( fileSystem, window ) );
+    return std::shared_ptr<Nebulae::RenderSystem>( renderer, [library, destroy]( auto* instance ) {
+      destroy( instance );
+    } );
   }
-  catch ( std::exception& exc )
+  catch ( const std::exception& error )
   {
-    std::cerr << "Error: " << exc.what() << std::endl;
-    assert( 0 );
+    NE_LOG_ERROR( "RenderSystem", "Renderer plugin {} failed: {}", name, error.what() );
+    return {};
   }
-
-  return std::shared_ptr<Nebulae::RenderSystem>();
 }

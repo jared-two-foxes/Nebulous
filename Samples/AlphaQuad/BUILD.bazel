@@ -9,8 +9,21 @@ cc_library(
     name = "quad_resources",
     srcs = ["quad_resources.cpp"],
     hdrs = ["quad_resources.h"],
-    deps = ["//Source/Nebulae:nebulae"],
+    deps = ["//Source/Nebulae/Alpha:alpha"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "sample_sources",
+    srcs = [
+        "BUILD.bazel",
+        "main.cpp",
+        "quad_resources.cpp",
+        "quad_resources.h",
+        "textured_quad_ps.glsl",
+        "textured_quad_vs.glsl",
+    ],
+    visibility = ["//tests:__pkg__"],
 )
 
 cc_binary(
@@ -19,9 +32,14 @@ cc_binary(
     data = [
         "textured_quad_vs.glsl",
         "textured_quad_ps.glsl",
-    ] + ["//RenderSystems/GL:nebulous_gl3"],
-    linkopts = ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
-    target_compatible_with = ["@platforms//os:windows"],
+    ] + select({
+        "@platforms//os:linux": ["//RenderSystems/GL:libnebulous_gl3.so"],
+        "//conditions:default": ["//RenderSystems/GL:nebulous_gl3"],
+    }),
+    linkopts = select({
+        "@platforms//os:windows": ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
     deps = [":quad_resources"],
 )

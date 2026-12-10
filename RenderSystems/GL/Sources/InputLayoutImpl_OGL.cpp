@@ -9,19 +9,19 @@
 #define BUFFER_OFFSET( i ) ( (void*)( i ) )
 
 
-PFNGLDISABLEVERTEXATTRIBARRAYPROC glDisableVertexAttribArray = NULL;
-PFNGLENABLEVERTEXATTRIBARRAYPROC glEnableVertexAttribArray = NULL;
-PFNGLGETATTRIBLOCATIONPROC glGetAttribLocation = NULL;
-PFNGLVERTEXATTRIBPOINTERPROC glVertexAttribPointer = NULL;
+PFNGLDISABLEVERTEXATTRIBARRAYPROC glDisableVertexAttribArrayProc = NULL;
+PFNGLENABLEVERTEXATTRIBARRAYPROC glEnableVertexAttribArrayProc = NULL;
+PFNGLGETATTRIBLOCATIONPROC glGetAttribLocationProc = NULL;
+PFNGLVERTEXATTRIBPOINTERPROC glVertexAttribPointerProc = NULL;
 
 using namespace Nebulae;
 
 void InputLayoutImpl_OGL::initiateFunctions( const GLContext& context )
 {
-  glDisableVertexAttribArray = context.LoadProc<PFNGLDISABLEVERTEXATTRIBARRAYPROC>( "glDisableVertexAttribArray" );
-  glEnableVertexAttribArray = context.LoadProc<PFNGLENABLEVERTEXATTRIBARRAYPROC>( "glEnableVertexAttribArray" );
-  glGetAttribLocation = context.LoadProc<PFNGLGETATTRIBLOCATIONPROC>( "glGetAttribLocation" );
-  glVertexAttribPointer = context.LoadProc<PFNGLVERTEXATTRIBPOINTERPROC>( "glVertexAttribPointer" );
+  glDisableVertexAttribArrayProc = context.LoadProc<PFNGLDISABLEVERTEXATTRIBARRAYPROC>( "glDisableVertexAttribArray" );
+  glEnableVertexAttribArrayProc = context.LoadProc<PFNGLENABLEVERTEXATTRIBARRAYPROC>( "glEnableVertexAttribArray" );
+  glGetAttribLocationProc = context.LoadProc<PFNGLGETATTRIBLOCATIONPROC>( "glGetAttribLocation" );
+  glVertexAttribPointerProc = context.LoadProc<PFNGLVERTEXATTRIBPOINTERPROC>( "glVertexAttribPointer" );
 }
 
 // constructor
@@ -92,42 +92,42 @@ void InputLayoutImpl_OGL::Bind( ProgramObject* programObject )
 
     if ( pElement->Semantic == VES_POSITION )
     {
-      int iPositionLocation = glGetAttribLocation( iHandle, "a_vertex" );
+      int iPositionLocation = glGetAttribLocationProc( iHandle, "a_vertex" );
       if ( -1 != iPositionLocation )
       {
-        glVertexAttribPointer( iPositionLocation, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
+        glVertexAttribPointerProc( iPositionLocation, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
                                BUFFER_OFFSET( pElement->AlignedByteOffset ) );
-        glEnableVertexAttribArray( iPositionLocation );
+        glEnableVertexAttribArrayProc( iPositionLocation );
       }
     }
     else if ( pElement->Semantic == VES_NORMAL )
     {
-      int iNormalLocation = glGetAttribLocation( iHandle, "a_normal" );
+      int iNormalLocation = glGetAttribLocationProc( iHandle, "a_normal" );
       if ( -1 != iNormalLocation )
       {
-        glVertexAttribPointer( iNormalLocation, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
+        glVertexAttribPointerProc( iNormalLocation, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
                                BUFFER_OFFSET( pElement->AlignedByteOffset ) );
-        glEnableVertexAttribArray( iNormalLocation );
+        glEnableVertexAttribArrayProc( iNormalLocation );
       }
     }
     else if ( pElement->Semantic == VES_TEXTURE_COORDINATES )
     {
-      int iTexCoordLocation = glGetAttribLocation( iHandle, "a_texcoord" );
+      int iTexCoordLocation = glGetAttribLocationProc( iHandle, "a_texcoord" );
       if ( -1 != iTexCoordLocation )
       {
-        glVertexAttribPointer( iTexCoordLocation, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
+        glVertexAttribPointerProc( iTexCoordLocation, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
                                BUFFER_OFFSET( pElement->AlignedByteOffset ) );
-        glEnableVertexAttribArray( iTexCoordLocation );
+        glEnableVertexAttribArrayProc( iTexCoordLocation );
       }
     }
     else if ( pElement->Semantic == VES_DIFFUSE )
     {
-      int iDiffuseLocation = glGetAttribLocation( iHandle, "a_diffuse" );
+      int iDiffuseLocation = glGetAttribLocationProc( iHandle, "a_diffuse" );
       if ( -1 != iDiffuseLocation )
       {
-        glVertexAttribPointer( iDiffuseLocation, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
+        glVertexAttribPointerProc( iDiffuseLocation, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
                                BUFFER_OFFSET( pElement->AlignedByteOffset ) );
-        glEnableVertexAttribArray( iDiffuseLocation );
+        glEnableVertexAttribArrayProc( iDiffuseLocation );
       }
     }
 

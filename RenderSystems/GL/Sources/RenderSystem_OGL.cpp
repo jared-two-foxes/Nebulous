@@ -18,27 +18,27 @@
 #include <Includes/TextureImpl_OGL.h>
 
 
-PFNGLUNIFORM1FPROC glUniform1f = NULL;
-PFNGLUNIFORM2FPROC glUniform2f = NULL;
-PFNGLUNIFORM3FPROC glUniform3f = NULL;
-PFNGLUNIFORM4FPROC glUniform4f = NULL;
-PFNGLUNIFORM1IPROC glUniform1i = NULL;
-PFNGLUNIFORM2IPROC glUniform2i = NULL;
-PFNGLUNIFORM3IPROC glUniform3i = NULL;
-PFNGLUNIFORM4IPROC glUniform4i = NULL;
-PFNGLUNIFORM1FVPROC glUniform1fv = NULL;
-PFNGLUNIFORM2FVPROC glUniform2fv = NULL;
-PFNGLUNIFORM3FVPROC glUniform3fv = NULL;
-PFNGLUNIFORM4FVPROC glUniform4fv = NULL;
-PFNGLUNIFORM1IVPROC glUniform1iv = NULL;
-PFNGLUNIFORM2IVPROC glUniform2iv = NULL;
-PFNGLUNIFORM3IVPROC glUniform3iv = NULL;
-PFNGLUNIFORM4IVPROC glUniform4iv = NULL;
-PFNGLUNIFORMMATRIX2FVPROC glUniformMatrix2fv = NULL;
-PFNGLUNIFORMMATRIX3FVPROC glUniformMatrix3fv = NULL;
-PFNGLUNIFORMMATRIX4FVPROC glUniformMatrix4fv = NULL;
-PFNGLACTIVETEXTUREPROC glActiveTexture = NULL;
-PFNGLDRAWELEMENTSBASEVERTEXPROC glDrawElementsBaseVertex = NULL;
+PFNGLUNIFORM1FPROC glUniform1fProc = NULL;
+PFNGLUNIFORM2FPROC glUniform2fProc = NULL;
+PFNGLUNIFORM3FPROC glUniform3fProc = NULL;
+PFNGLUNIFORM4FPROC glUniform4fProc = NULL;
+PFNGLUNIFORM1IPROC glUniform1iProc = NULL;
+PFNGLUNIFORM2IPROC glUniform2iProc = NULL;
+PFNGLUNIFORM3IPROC glUniform3iProc = NULL;
+PFNGLUNIFORM4IPROC glUniform4iProc = NULL;
+PFNGLUNIFORM1FVPROC glUniform1fvProc = NULL;
+PFNGLUNIFORM2FVPROC glUniform2fvProc = NULL;
+PFNGLUNIFORM3FVPROC glUniform3fvProc = NULL;
+PFNGLUNIFORM4FVPROC glUniform4fvProc = NULL;
+PFNGLUNIFORM1IVPROC glUniform1ivProc = NULL;
+PFNGLUNIFORM2IVPROC glUniform2ivProc = NULL;
+PFNGLUNIFORM3IVPROC glUniform3ivProc = NULL;
+PFNGLUNIFORM4IVPROC glUniform4ivProc = NULL;
+PFNGLUNIFORMMATRIX2FVPROC glUniformMatrix2fvProc = NULL;
+PFNGLUNIFORMMATRIX3FVPROC glUniformMatrix3fvProc = NULL;
+PFNGLUNIFORMMATRIX4FVPROC glUniformMatrix4fvProc = NULL;
+PFNGLACTIVETEXTUREPROC glActiveTextureProc = NULL;
+PFNGLDRAWELEMENTSBASEVERTEXPROC glDrawElementsBaseVertexProc = NULL;
 
 // GL 1.1 entry points are linked directly; keep stream calls replaceable for dispatch tests.
 using GLBindTextureFunction = void( APIENTRY* )( GLenum, GLuint );
@@ -134,27 +134,27 @@ bool RenderSystem_OGL::Initiate()
   ProgramObject::initiateFunctions( *context );
 
   // Initialize the functions required by this class.
-  glUniform1f = context->LoadProc<PFNGLUNIFORM1FPROC>( "glUniform1f" );
-  glUniform2f = context->LoadProc<PFNGLUNIFORM2FPROC>( "glUniform2f" );
-  glUniform3f = context->LoadProc<PFNGLUNIFORM3FPROC>( "glUniform3f" );
-  glUniform4f = context->LoadProc<PFNGLUNIFORM4FPROC>( "glUniform4f" );
-  glUniform1i = context->LoadProc<PFNGLUNIFORM1IPROC>( "glUniform1i" );
-  glUniform2i = context->LoadProc<PFNGLUNIFORM2IPROC>( "glUniform2i" );
-  glUniform3i = context->LoadProc<PFNGLUNIFORM3IPROC>( "glUniform3i" );
-  glUniform4i = context->LoadProc<PFNGLUNIFORM4IPROC>( "glUniform4i" );
-  glUniform1fv = context->LoadProc<PFNGLUNIFORM1FVPROC>( "glUniform1fv" );
-  glUniform2fv = context->LoadProc<PFNGLUNIFORM2FVPROC>( "glUniform2fv" );
-  glUniform3fv = context->LoadProc<PFNGLUNIFORM3FVPROC>( "glUniform3fv" );
-  glUniform4fv = context->LoadProc<PFNGLUNIFORM4FVPROC>( "glUniform4fv" );
-  glUniform1iv = context->LoadProc<PFNGLUNIFORM1IVPROC>( "glUniform1iv" );
-  glUniform2iv = context->LoadProc<PFNGLUNIFORM2IVPROC>( "glUniform2iv" );
-  glUniform3iv = context->LoadProc<PFNGLUNIFORM3IVPROC>( "glUniform3iv" );
-  glUniform4iv = context->LoadProc<PFNGLUNIFORM4IVPROC>( "glUniform4iv" );
-  glUniformMatrix2fv = context->LoadProc<PFNGLUNIFORMMATRIX2FVPROC>( "glUniformMatrix2fv" );
-  glUniformMatrix3fv = context->LoadProc<PFNGLUNIFORMMATRIX3FVPROC>( "glUniformMatrix3fv" );
-  glUniformMatrix4fv = context->LoadProc<PFNGLUNIFORMMATRIX4FVPROC>( "glUniformMatrix4fv" );
-  glActiveTexture = context->LoadProc<PFNGLACTIVETEXTUREPROC>( "glActiveTexture" );
-  glDrawElementsBaseVertex = context->LoadProc<PFNGLDRAWELEMENTSBASEVERTEXPROC>( "glDrawElementsBaseVertex" );
+  glUniform1fProc = context->LoadProc<PFNGLUNIFORM1FPROC>( "glUniform1f" );
+  glUniform2fProc = context->LoadProc<PFNGLUNIFORM2FPROC>( "glUniform2f" );
+  glUniform3fProc = context->LoadProc<PFNGLUNIFORM3FPROC>( "glUniform3f" );
+  glUniform4fProc = context->LoadProc<PFNGLUNIFORM4FPROC>( "glUniform4f" );
+  glUniform1iProc = context->LoadProc<PFNGLUNIFORM1IPROC>( "glUniform1i" );
+  glUniform2iProc = context->LoadProc<PFNGLUNIFORM2IPROC>( "glUniform2i" );
+  glUniform3iProc = context->LoadProc<PFNGLUNIFORM3IPROC>( "glUniform3i" );
+  glUniform4iProc = context->LoadProc<PFNGLUNIFORM4IPROC>( "glUniform4i" );
+  glUniform1fvProc = context->LoadProc<PFNGLUNIFORM1FVPROC>( "glUniform1fv" );
+  glUniform2fvProc = context->LoadProc<PFNGLUNIFORM2FVPROC>( "glUniform2fv" );
+  glUniform3fvProc = context->LoadProc<PFNGLUNIFORM3FVPROC>( "glUniform3fv" );
+  glUniform4fvProc = context->LoadProc<PFNGLUNIFORM4FVPROC>( "glUniform4fv" );
+  glUniform1ivProc = context->LoadProc<PFNGLUNIFORM1IVPROC>( "glUniform1iv" );
+  glUniform2ivProc = context->LoadProc<PFNGLUNIFORM2IVPROC>( "glUniform2iv" );
+  glUniform3ivProc = context->LoadProc<PFNGLUNIFORM3IVPROC>( "glUniform3iv" );
+  glUniform4ivProc = context->LoadProc<PFNGLUNIFORM4IVPROC>( "glUniform4iv" );
+  glUniformMatrix2fvProc = context->LoadProc<PFNGLUNIFORMMATRIX2FVPROC>( "glUniformMatrix2fv" );
+  glUniformMatrix3fvProc = context->LoadProc<PFNGLUNIFORMMATRIX3FVPROC>( "glUniformMatrix3fv" );
+  glUniformMatrix4fvProc = context->LoadProc<PFNGLUNIFORMMATRIX4FVPROC>( "glUniformMatrix4fv" );
+  glActiveTextureProc = context->LoadProc<PFNGLACTIVETEXTUREPROC>( "glActiveTexture" );
+  glDrawElementsBaseVertexProc = context->LoadProc<PFNGLDRAWELEMENTSBASEVERTEXPROC>( "glDrawElementsBaseVertex" );
 
 
   m_context = std::move( context );
@@ -354,12 +354,12 @@ void RenderSystem_OGL::DrawIndexed( std::size_t iIndexCount, std::size_t iStartI
   const void* indexOffset = BUFFER_OFFSET( iStartIndexLocation * sizeof( std::uint16_t ) );
   if ( iBaseVertexLocation != 0 )
   {
-    if ( glDrawElementsBaseVertex == nullptr )
+    if ( glDrawElementsBaseVertexProc == nullptr )
     {
       NE_LOG_ERROR( "RenderSystem", "Indexed draw requires glDrawElementsBaseVertex for a nonzero base vertex" );
       return;
     }
-    glDrawElementsBaseVertex( m_OperationMode, (GLsizei)iIndexCount, GL_UNSIGNED_SHORT, indexOffset,
+    glDrawElementsBaseVertexProc( m_OperationMode, (GLsizei)iIndexCount, GL_UNSIGNED_SHORT, indexOffset,
                               (GLint)iBaseVertexLocation );
   }
   else
@@ -402,7 +402,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<float>& def, cons
     return;
   }
   const GLfloat* buffer = static_cast<const GLfloat*>( &value );
-  glUniform1fv( def.logicalIndex, 1, buffer );
+  glUniform1fvProc( def.logicalIndex, 1, buffer );
   CheckForGLError();
 }
 
@@ -412,7 +412,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Vector2>& def, co
   {
     return;
   }
-  glUniform2fv( def.logicalIndex, def.arraySize, value.ptr() );
+  glUniform2fvProc( def.logicalIndex, def.arraySize, value.ptr() );
   CheckForGLError();
 }
 
@@ -422,7 +422,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Vector4>& def, co
   {
     return;
   }
-  glUniform4fv( def.logicalIndex, def.arraySize, value.ptr() );
+  glUniform4fvProc( def.logicalIndex, def.arraySize, value.ptr() );
   CheckForGLError();
 }
 
@@ -433,7 +433,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<int32>& def, cons
     return;
   }
   const GLint* buffer = static_cast<const GLint*>( &value );
-  glUniform1iv( def.logicalIndex, 1, buffer );
+  glUniform1ivProc( def.logicalIndex, 1, buffer );
   CheckForGLError();
 }
 
@@ -443,7 +443,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Matrix3>& def, co
   {
     return;
   }
-  glUniformMatrix3fv( def.logicalIndex, def.arraySize, GL_TRUE, value.ptr() );
+  glUniformMatrix3fvProc( def.logicalIndex, def.arraySize, GL_TRUE, value.ptr() );
   CheckForGLError();
 }
 
@@ -453,7 +453,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Matrix4>& def, co
   {
     return;
   }
-  glUniformMatrix4fv( def.logicalIndex, def.arraySize, GL_TRUE, value.ptr() );
+  glUniformMatrix4fvProc( def.logicalIndex, def.arraySize, GL_TRUE, value.ptr() );
   CheckForGLError();
 }
 
@@ -465,7 +465,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Matrix4>& def, co
 //   TextureImpl_OGL* impl = static_cast<TextureImpl_OGL*>( texture->GetImpl() );
 //   GLuint handle = impl->GetHandle();
 //   glBindTexture( GL_TEXTURE_2D, handle );
-//   glUniform1i( location, 0 );
+//   glUniform1iProc( location, 0 );
 //}
 
 void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Texture*>& def, const Texture* value )
@@ -477,7 +477,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Texture*>& def, c
   TextureImpl_OGL* impl = static_cast<TextureImpl_OGL*>( value->GetImpl() );
   GLuint handle = impl->GetHandle();
   glBindTexture( GL_TEXTURE_2D, handle );
-  glUniform1i( def.logicalIndex, 0 );
+  glUniform1iProc( def.logicalIndex, 0 );
   CheckForGLError();
 }
 
@@ -590,37 +590,37 @@ void RenderSystem_OGL::ExecuteStream( const RenderStream& stream )
       switch ( write.type )
       {
       case UT_FLOAT1:
-        glUniform1fv( write.gpuLocation, write.arraySize, reinterpret_cast<const GLfloat*>( payload ) );
+        glUniform1fvProc( write.gpuLocation, write.arraySize, reinterpret_cast<const GLfloat*>( payload ) );
         break;
       case UT_FLOAT2:
-        glUniform2fv( write.gpuLocation, write.arraySize, reinterpret_cast<const GLfloat*>( payload ) );
+        glUniform2fvProc( write.gpuLocation, write.arraySize, reinterpret_cast<const GLfloat*>( payload ) );
         break;
       case UT_FLOAT3:
-        glUniform3fv( write.gpuLocation, write.arraySize, reinterpret_cast<const GLfloat*>( payload ) );
+        glUniform3fvProc( write.gpuLocation, write.arraySize, reinterpret_cast<const GLfloat*>( payload ) );
         break;
       case UT_FLOAT4:
-        glUniform4fv( write.gpuLocation, write.arraySize, reinterpret_cast<const GLfloat*>( payload ) );
+        glUniform4fvProc( write.gpuLocation, write.arraySize, reinterpret_cast<const GLfloat*>( payload ) );
         break;
       case UT_INT1:
-        glUniform1iv( write.gpuLocation, write.arraySize, reinterpret_cast<const GLint*>( payload ) );
+        glUniform1ivProc( write.gpuLocation, write.arraySize, reinterpret_cast<const GLint*>( payload ) );
         break;
       case UT_INT2:
-        glUniform2iv( write.gpuLocation, write.arraySize, reinterpret_cast<const GLint*>( payload ) );
+        glUniform2ivProc( write.gpuLocation, write.arraySize, reinterpret_cast<const GLint*>( payload ) );
         break;
       case UT_INT3:
-        glUniform3iv( write.gpuLocation, write.arraySize, reinterpret_cast<const GLint*>( payload ) );
+        glUniform3ivProc( write.gpuLocation, write.arraySize, reinterpret_cast<const GLint*>( payload ) );
         break;
       case UT_INT4:
-        glUniform4iv( write.gpuLocation, write.arraySize, reinterpret_cast<const GLint*>( payload ) );
+        glUniform4ivProc( write.gpuLocation, write.arraySize, reinterpret_cast<const GLint*>( payload ) );
         break;
       case UT_MATRIX_2X2:
-        glUniformMatrix2fv( write.gpuLocation, write.arraySize, GL_TRUE, reinterpret_cast<const GLfloat*>( payload ) );
+        glUniformMatrix2fvProc( write.gpuLocation, write.arraySize, GL_TRUE, reinterpret_cast<const GLfloat*>( payload ) );
         break;
       case UT_MATRIX_3X3:
-        glUniformMatrix3fv( write.gpuLocation, write.arraySize, GL_TRUE, reinterpret_cast<const GLfloat*>( payload ) );
+        glUniformMatrix3fvProc( write.gpuLocation, write.arraySize, GL_TRUE, reinterpret_cast<const GLfloat*>( payload ) );
         break;
       case UT_MATRIX_4X4:
-        glUniformMatrix4fv( write.gpuLocation, write.arraySize, GL_TRUE, reinterpret_cast<const GLfloat*>( payload ) );
+        glUniformMatrix4fvProc( write.gpuLocation, write.arraySize, GL_TRUE, reinterpret_cast<const GLfloat*>( payload ) );
         break;
       default:
         NE_LOG_WARN( "RenderSystem", "Unknown uniform type %d in ExecuteStream", write.type );
@@ -645,9 +645,9 @@ void RenderSystem_OGL::ExecuteStream( const RenderStream& stream )
       const TextureImpl_OGL* impl = static_cast<const TextureImpl_OGL*>( write.tex->GetImpl() );
       GLuint handle = impl->GetHandle();
 
-      glActiveTexture( GL_TEXTURE0 + write.unit );
+      glActiveTextureProc( GL_TEXTURE0 + write.unit );
       glBindTextureForStream( GL_TEXTURE_2D, handle );
-      glUniform1i( write.gpuLocation, write.unit );
+      glUniform1iProc( write.gpuLocation, write.unit );
       CheckForGLError();
     }
     break;

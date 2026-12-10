@@ -1,40 +1,29 @@
-
+#include <Nebulae/Common/Base/Platform.h>
 #include <Nebulae/Common/Platform/SharedLibrary.h>
 
-using Nebulae::SharedLibrary;
-
-
-SharedLibrary::SharedLibrary() = default;
-
-
-int SharedLibrary::Open( const std::wstring& filename )
+namespace Nebulae
 {
-  handle = LoadLibraryEx( filename.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH );
-  if ( handle == nullptr )
-  {
-    DWORD error = GetLastError();
 
-    return error;
-  }
-
-  return 0;
+int SharedLibrary::Open( const std::filesystem::path& filename )
+{
+  Close();
+  m_handle = LoadLibraryExW( filename.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH );
+  return m_handle ? 0 : static_cast<int>( GetLastError() );
 }
-
 
 void SharedLibrary::Close()
 {
-  if ( handle != nullptr )
+  if ( m_handle )
   {
-    /* Ignore errors. No good way to signal them without leaking memory. */
-    FreeLibrary( handle );
-    handle = nullptr;
+    FreeLibrary( static_cast<HMODULE>( m_handle ) );
+    m_handle = nullptr;
   }
 }
 
-
 int SharedLibrary::Symbol( const char* name, void** ptr )
 {
-  *ptr = reinterpret_cast<void*>( GetProcAddress( handle, name ) );
-
-  return ( ( *ptr ) != nullptr ) ? 0 : GetLastError();
+  *ptr = reinterpret_cast<void*>( GetProcAddress( static_cast<HMODULE>( m_handle ), name ) );
+  return *ptr ? 0 : static_cast<int>( GetLastError() );
 }
+
+} // namespace Nebulae

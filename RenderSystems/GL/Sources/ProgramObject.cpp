@@ -3,32 +3,32 @@
 #include <Includes/GLContext.h>
 #include "Includes/HardwareShaderImpl_OGL.h"
 
-PFNGLATTACHSHADERPROC glAttachShader = NULL;
-PFNGLCREATEPROGRAMPROC glCreateProgram = NULL;
-PFNGLDELETEPROGRAMPROC glDeleteProgram = NULL;
-PFNGLDETACHSHADERPROC glDetachShader = NULL;
-PFNGLGETPROGRAMIVPROC glGetProgramiv = NULL;
-PFNGLGETPROGRAMINFOLOGPROC glGetProgramInfoLog = NULL;
-PFNGLLINKPROGRAMPROC glLinkProgram = NULL;
-PFNGLUSEPROGRAMPROC glUseProgram = NULL;
-PFNGLGETACTIVEUNIFORMPROC glGetActiveUniform = NULL;
-PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocation = NULL;
+PFNGLATTACHSHADERPROC glAttachShaderProc = NULL;
+PFNGLCREATEPROGRAMPROC glCreateProgramProc = NULL;
+PFNGLDELETEPROGRAMPROC glDeleteProgramProc = NULL;
+PFNGLDETACHSHADERPROC glDetachShaderProc = NULL;
+PFNGLGETPROGRAMIVPROC glGetProgramivProc = NULL;
+PFNGLGETPROGRAMINFOLOGPROC glGetProgramInfoLogProc = NULL;
+PFNGLLINKPROGRAMPROC glLinkProgramProc = NULL;
+PFNGLUSEPROGRAMPROC glUseProgramProc = NULL;
+PFNGLGETACTIVEUNIFORMPROC glGetActiveUniformProc = NULL;
+PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocationProc = NULL;
 
 using namespace Nebulae;
 
 
 void ProgramObject::initiateFunctions( const GLContext& context )
 {
-  glAttachShader = context.LoadProc<PFNGLATTACHSHADERPROC>( "glAttachShader" );
-  glCreateProgram = context.LoadProc<PFNGLCREATEPROGRAMPROC>( "glCreateProgram" );
-  glDeleteProgram = context.LoadProc<PFNGLDELETEPROGRAMPROC>( "glDeleteProgram" );
-  glDetachShader = context.LoadProc<PFNGLDETACHSHADERPROC>( "glDetachShader" );
-  glLinkProgram = context.LoadProc<PFNGLLINKPROGRAMPROC>( "glLinkProgram" );
-  glGetProgramiv = context.LoadProc<PFNGLGETPROGRAMIVPROC>( "glGetProgramiv" );
-  glGetProgramInfoLog = context.LoadProc<PFNGLGETPROGRAMINFOLOGPROC>( "glGetProgramInfoLog" );
-  glUseProgram = context.LoadProc<PFNGLUSEPROGRAMPROC>( "glUseProgram" );
-  glGetActiveUniform = context.LoadProc<PFNGLGETACTIVEUNIFORMPROC>( "glGetActiveUniform" );
-  glGetUniformLocation = context.LoadProc<PFNGLGETUNIFORMLOCATIONPROC>( "glGetUniformLocation" );
+  glAttachShaderProc = context.LoadProc<PFNGLATTACHSHADERPROC>( "glAttachShader" );
+  glCreateProgramProc = context.LoadProc<PFNGLCREATEPROGRAMPROC>( "glCreateProgram" );
+  glDeleteProgramProc = context.LoadProc<PFNGLDELETEPROGRAMPROC>( "glDeleteProgram" );
+  glDetachShaderProc = context.LoadProc<PFNGLDETACHSHADERPROC>( "glDetachShader" );
+  glLinkProgramProc = context.LoadProc<PFNGLLINKPROGRAMPROC>( "glLinkProgram" );
+  glGetProgramivProc = context.LoadProc<PFNGLGETPROGRAMIVPROC>( "glGetProgramiv" );
+  glGetProgramInfoLogProc = context.LoadProc<PFNGLGETPROGRAMINFOLOGPROC>( "glGetProgramInfoLog" );
+  glUseProgramProc = context.LoadProc<PFNGLUSEPROGRAMPROC>( "glUseProgram" );
+  glGetActiveUniformProc = context.LoadProc<PFNGLGETACTIVEUNIFORMPROC>( "glGetActiveUniform" );
+  glGetUniformLocationProc = context.LoadProc<PFNGLGETUNIFORMLOCATIONPROC>( "glGetUniformLocation" );
 }
 
 
@@ -86,7 +86,7 @@ ProgramObject::~ProgramObject()
 {
   if ( m_handle != NULL )
   {
-    glDeleteProgram( m_handle );
+    glDeleteProgramProc( m_handle );
     CheckForGLError();
   }
   m_handle = 0;
@@ -116,37 +116,37 @@ const UniformDefinitionBase ProgramObject::FindUniformByName( const char* name )
 
 bool ProgramObject::Load()
 {
-  m_handle = glCreateProgram();
+  m_handle = glCreateProgramProc();
   CheckForGLError();
 
   // Attach the vertex shader.
   HardwareShaderImpl_OGL* shaderImpl = static_cast<HardwareShaderImpl_OGL*>( m_vertexShader->GetImpl() );
   NE_ASSERT( shaderImpl != NULL, "VertexShader has no Implementation object" );
-  glAttachShader( m_handle, shaderImpl->GetHandle() );
+  glAttachShaderProc( m_handle, shaderImpl->GetHandle() );
   CheckForGLError();
 
   // Attach the pixel shader.
   shaderImpl = static_cast<HardwareShaderImpl_OGL*>( m_fragmentShader->GetImpl() );
   NE_ASSERT( shaderImpl != NULL, "PixelShader has no Implementation object" );
-  glAttachShader( m_handle, shaderImpl->GetHandle() );
+  glAttachShaderProc( m_handle, shaderImpl->GetHandle() );
   CheckForGLError();
 
   // Attempt to link the program.
-  glLinkProgram( m_handle );
+  glLinkProgramProc( m_handle );
   CheckForGLError();
 
   // Check if link was successful.
   GLint iStatus;
-  glGetProgramiv( m_handle, GL_LINK_STATUS, &iStatus );
+  glGetProgramivProc( m_handle, GL_LINK_STATUS, &iStatus );
   if ( iStatus == GL_FALSE )
   {
     std::string msg = "Failed to link program:\n";
 
     GLint iLen;
-    glGetProgramiv( m_handle, GL_INFO_LOG_LENGTH, &iLen );
+    glGetProgramivProc( m_handle, GL_INFO_LOG_LENGTH, &iLen );
 
     char* szLog = new char[iLen];
-    glGetProgramInfoLog( m_handle, iLen, NULL, szLog );
+    glGetProgramInfoLogProc( m_handle, iLen, NULL, szLog );
     msg += szLog;
     delete[] szLog;
 
@@ -157,25 +157,25 @@ bool ProgramObject::Load()
 
   // Since OpenGL isnt guarenteed to finalise the generation of the shader program until its 'bound' we will fake bind
   // it now.
-  glUseProgram( m_handle );
+  glUseProgramProc( m_handle );
   CheckForGLError();
 
   //
   // Populate the uniform definition map with active uniforms.
   //
   int totalActiveUniforms = -1;
-  glGetProgramiv( m_handle, GL_ACTIVE_UNIFORMS, &totalActiveUniforms );
+  glGetProgramivProc( m_handle, GL_ACTIVE_UNIFORMS, &totalActiveUniforms );
   for ( int i = 0; i < totalActiveUniforms; ++i )
   {
     GLenum type = GL_ZERO;
     GLint nameLen = -1, num = -1;
     char name[100];
 
-    glGetActiveUniform( m_handle, GLuint( i ), sizeof( name ) - 1, &nameLen, &num, &type, name );
+    glGetActiveUniformProc( m_handle, GLuint( i ), sizeof( name ) - 1, &nameLen, &num, &type, name );
 
     name[nameLen] = 0;
 
-    GLuint location = glGetUniformLocation( m_handle, name );
+    GLuint location = glGetUniformLocationProc( m_handle, name );
     if ( location == static_cast<GLuint>( -1 ) )
     {
       continue; // build-in uniform, skip
@@ -197,6 +197,6 @@ bool ProgramObject::Load()
 void ProgramObject::UseProgram()
 {
   NE_ASSERT( m_handle != 0, "Attempting to set a ProgramObject which is not intialized" );
-  glUseProgram( m_handle );
+  glUseProgramProc( m_handle );
   CheckForGLError();
 }

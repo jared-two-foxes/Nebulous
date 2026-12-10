@@ -415,12 +415,14 @@ TEST( AlphaQuadBehavioral, BuildQuadStream_SemanticConsistency )
       const PacketSetGeometry* geo = reinterpret_cast<const PacketSetGeometry*>( data + offset );
       // Non-indexed draw: index buffer must be nullptr.
       EXPECT_EQ( nullptr, geo->indexBuffer ) << "PT_SetGeometry must not bind an index buffer for non-indexed draw.";
+      EXPECT_EQ( OT_TRIANGLES, geo->topology );
       foundGeometry = true;
       break;
     }
     case PT_Draw:
     {
       const PacketDraw* draw = reinterpret_cast<const PacketDraw*>( data + offset );
+      EXPECT_FALSE( draw->indexed );
       // With 6 vertices and no index buffer, vertexCount must be 6.
       EXPECT_EQ( 6u, draw->vertexCount )
         << "PT_Draw vertexCount must match the number of vertices (6) for non-indexed quad.";

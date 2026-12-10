@@ -39,6 +39,14 @@ bazel test //... --test_output=errors
 | bazel build --config=opt //... | Release (optimized) build |
 | bazel clean && bazel build //... | Clean + full rebuild |
 
+### Run AlphaQuad on Linux
+
+Use GCC 14 or newer, Bazelisk, SDL2 and OpenGL development libraries, and a graphical session with OpenGL 3.2 compatibility support. On Debian or Ubuntu, install `libsdl2-dev` and `libgl-dev`.
+
+```sh
+bazel run //Samples/AlphaQuad:alpha_quad
+```
+
 ## Project Structure
 
 | Directory | Type | Purpose |
@@ -49,12 +57,12 @@ bazel test //... --test_output=errors
 | Source/Nebulae/Beta/ | Static library | Application framework: GUI, materials, sprites, animations |
 | RenderSystems/GL/ | Shared library (DLL) | OpenGL 3 render plugin |
 | RenderSystems/GLES2/ | Shared library (DLL) | OpenGL ES 2 render plugin (deferred -- needs ANGLE/Mali SDK) |
-| Samples/ | Applications | Example apps (not yet Bazel-ified) |
+| Samples/ | Applications | Example apps |
 | tests/ | Test suite | Google Test unit tests (51 tests, all passing) |
 
 **Dependency chain**: Common -> Alpha -> Beta (Audio parallels Alpha)
 
-RenderSystems are loaded at runtime via DLL: Alpha::CreateRenderSystem() loads the plugin by name.
+`CreateRenderSystem()` loads the renderer plugin by name at runtime. The OpenGL plugin uses a DLL on Windows and a shared object on Linux.
 
 ## Test Status
 

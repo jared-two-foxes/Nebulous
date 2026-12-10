@@ -43,5 +43,11 @@ jobs:
         with:
           bazelisk-cache: true
           repository-cache: true
-      - name: Run Common tests
-        run: bazel test --ignore_dev_dependency --lockfile_mode=off //tests:common_tests --test_output=errors
+      - name: Install Linux graphics development libraries
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl-dev
+      - name: Run Linux tests
+        run: >-
+          bazel test --ignore_dev_dependency --lockfile_mode=off --test_output=errors
+          //tests:common_tests //tests:alpha_tests //tests:alphaquad_tests //tests:alphaquad_behavioral_tests
+      - name: Build AlphaQuad
+        run: bazel build --ignore_dev_dependency --lockfile_mode=off //Samples/AlphaQuad:alpha_quad

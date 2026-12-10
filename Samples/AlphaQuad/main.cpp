@@ -2,17 +2,17 @@
 
 #include <Nebulae/Alpha/Alpha.h>
 #include <Nebulae/Common/FileSystem/ManifestDiskFileDevice.h>
-#include <Nebulae/Common/Platform/Win32/Win32Platform.h>
+#include <Nebulae/Common/Platform/Platform.h>
 #include <Nebulae/Common/Window/Window.h>
 
 using namespace Nebulae;
 
-int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int nShowCmd )
+#if NE_PLATFORM == NE_PLATFORM_WIN32
+int WINAPI WinMain( HINSTANCE, HINSTANCE, LPSTR, int )
+#else
+int main()
+#endif
 {
-  (void)hInstance;
-  (void)lpCmdLine;
-  (void)nShowCmd;
-
   Logger logger( "Application", Level::Trace );
   logger.AddSink( std::make_shared<FileSink>( "nebulous_debug.log" ), Level::Trace );
   logger.AddSink( std::make_shared<ConsoleSink>(), Level::Warning );

@@ -174,24 +174,25 @@ RenderStream BuildQuadStream( const QuadResources& res )
   RenderStream stream;
 
   // PT_SetProgram
-  PacketSetProgram progPacket;
+  PacketSetProgram progPacket{};
   progPacket.header.type = PT_SetProgram;
   progPacket.vertexShader = res.vertexShader;
   progPacket.fragmentShader = res.pixelShader;
   stream.Write( progPacket );
 
   // PT_SetGeometry
-  PacketSetGeometry geoPacket;
+  PacketSetGeometry geoPacket{};
   geoPacket.header.type = PT_SetGeometry;
   geoPacket.vertexBuffer = res.vertexBuffer;
   geoPacket.indexBuffer = nullptr;
   geoPacket.inputLayout = res.inputLayout;
   geoPacket.stride = stride;
   geoPacket.offset = offset;
+  geoPacket.topology = OT_TRIANGLES;
   stream.Write( geoPacket );
 
   // PT_SetRenderState
-  PacketSetRenderState rsPacket;
+  PacketSetRenderState rsPacket{};
   rsPacket.header.type = PT_SetRenderState;
   rsPacket.blendingEnabled = false;
   rsPacket.depthTestEnabled = false;
@@ -202,7 +203,7 @@ RenderStream BuildQuadStream( const QuadResources& res )
   stream.Write( rsPacket );
 
   // PT_SetSampler
-  PacketSetSampler samplerPacket;
+  PacketSetSampler samplerPacket{};
   samplerPacket.header.type = PT_SetSampler;
   samplerPacket.write.gpuLocation = static_cast<int32>( res.uniformDef.logicalIndex );
   samplerPacket.write.unit = 0;
@@ -210,7 +211,7 @@ RenderStream BuildQuadStream( const QuadResources& res )
   stream.Write( samplerPacket );
 
   // PT_Draw
-  PacketDraw drawPacket;
+  PacketDraw drawPacket{};
   drawPacket.header.type = PT_Draw;
   drawPacket.vertexCount = 6;
   drawPacket.startVertex = 0;

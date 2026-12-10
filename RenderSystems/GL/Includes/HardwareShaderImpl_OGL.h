@@ -1,7 +1,7 @@
 #ifndef NEBULAE_RENDERSYSTEMS_GL_HARDWARESHADERIMPL_OGL_H_
 #define NEBULAE_RENDERSYSTEMS_GL_HARDWARESHADERIMPL_OGL_H_
 
-#include <Config.h>
+#include <config.h>
 
 #include <Nebulae/Alpha/Shaders/HardwareShaderImpl.h>
 
