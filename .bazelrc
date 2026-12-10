@@ -1,37 +1,16 @@
-# Bazel 7+ configuration for Nebulous Engine (bzlmod)
+# Select compiler options for the native host toolchain.
+build --enable_platform_specific_config
 
-# ============================================================================
-# WINDOWS CONFIGURATION
-# ============================================================================
-# Note: Platform auto-detection based on host OS; explicit platform config
-# deferred to Phase 5 cross-platform support.
-build --compiler=msvc
-build --host_compiler=msvc
+build:windows --compiler=msvc
+build:windows --host_compiler=msvc
+build:windows --cxxopt=/std:c++20
+build:windows --cxxopt=/EHsc
+build:windows --cxxopt=/MP
+build:windows --copt=/W4
+build:linux --cxxopt=-std=c++20
 
-# ============================================================================
-# COMPILATION FLAGS
-# ============================================================================
-build --cxxopt=/std:c++20
-build --cxxopt=/EHsc
-build --cxxopt=/MP
-build --copt=/W4
+build:opt -c opt
 
-# Release configuration
-build:opt --cxxopt=/O2
-build:opt --cxxopt=/Gy
-build:opt --linkopt=/OPT:REF
-build:opt --linkopt=/OPT:ICF
-
-# ============================================================================
-# TESTING
-# ============================================================================
 build --test_output=summary
-test --cxxopt=/EHsc
-test --cxxopt=/MP
-test --cxxopt=/std:c++20
 test:exhaustive --test_size_filters=small,medium,large
-
-
-
-# Bazel chooses per-user output and cache paths on local machines and CI.
 build --verbose_failures

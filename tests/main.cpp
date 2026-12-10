@@ -2,12 +2,16 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#ifdef _WIN32
 #include <direct.h>
+#endif
 #include <errno.h>
 #include <fstream>
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 static std::string Normalize( const std::string& p )
 {
   std::string r = p;
@@ -112,6 +116,26 @@ void StageRunfilesAndAdjustCwd()
   _chdir( bindir.c_str() );
   fprintf( stderr, "STAGE: CWD -> %s\n", bindir.c_str() );
 }
+
+#else
+void StageRunfilesAndAdjustCwd()
+{
+  namespace fs = std::filesystem;
+  const char* temp = std::getenv( "TEST_TMPDIR" );
+  if ( !temp )
+    return;
+
+  const auto assets = fs::absolute( "tests/Assets" );
+  const auto stagedTests = fs::path( temp ) / "runfiles_staging" / "tests";
+  const auto workingDirectory = stagedTests / "simulated_bin";
+  fs::create_directories( workingDirectory );
+  if ( fs::is_directory( assets ) )
+  {
+    fs::copy( assets, stagedTests / "Assets", fs::copy_options::recursive | fs::copy_options::overwrite_existing );
+  }
+  fs::current_path( workingDirectory );
+}
+#endif
 
 int main( int argc, char* argv[] )
 {

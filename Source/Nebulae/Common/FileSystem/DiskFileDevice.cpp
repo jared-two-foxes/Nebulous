@@ -33,7 +33,7 @@ File* DiskFileDevice::Open( const std::string& path, FileSystem::Mode mode )
 
 
   // Try RUNFILES_MANIFEST_FILE fallback for Bazel manifest-only runfiles
-  const wchar_t* manifestPath = _wgetenv( L"RUNFILES_MANIFEST_FILE" );
+  const char* manifestPath = std::getenv( "RUNFILES_MANIFEST_FILE" );
   if ( manifestPath != nullptr )
   {
     std::ifstream manifestFile( manifestPath );

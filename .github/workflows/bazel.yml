@@ -30,3 +30,18 @@ jobs:
         run: bazel test //tests:alpha_tests //tests:beta_tests --test_output=errors
       - name: Build all samples
         run: bazel build --keep_going //Samples/...
+
+  linux-common:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CC: gcc-14
+      CXX: g++-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.19.0
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+      - name: Run Common tests
+        run: bazel test --ignore_dev_dependency --lockfile_mode=off //tests:common_tests --test_output=errors

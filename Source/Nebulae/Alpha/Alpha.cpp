@@ -4,6 +4,7 @@
 
 #include <Nebulae/Common/FileSystem/ManifestDiskFileDevice.h>
 #include <Nebulae/Common/Platform/SharedLibrary.h>
+#include <Nebulae/Common/Platform/ExecutablePath.h>
 
 #include <Nebulae/Alpha/Plugin/PluginAccessor.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
@@ -60,16 +61,10 @@ std::shared_ptr<Nebulae::RenderSystem> CreateRenderSystem( RenderSystemType type
     // If runfiles path also fails, try exe-directory path (manual deployment)
     if ( error != 0 )
     {
-      wchar_t exePath[MAX_PATH];
-      if ( GetModuleFileNameW( nullptr, exePath, MAX_PATH ) > 0 )
+      const auto executable = Nebulae::GetExecutablePath();
+      if ( !executable.empty() )
       {
-        std::wstring exeDir = exePath;
-        size_t pos = exeDir.find_last_of( L"\\/" );
-        if ( pos != std::wstring::npos )
-        {
-          exeDir = exeDir.substr( 0, pos + 1 );
-          error = lib.Open( exeDir + path );
-        }
+        error = lib.Open( ( executable.parent_path() / path ).wstring() );
       }
     }
 

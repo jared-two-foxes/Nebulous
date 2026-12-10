@@ -5,10 +5,37 @@
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
-#include <windows.h>
+#include <Nebulae/Common/Platform/ExecutablePath.h>
 
 namespace Nebulae
 {
+
+namespace
+{
+std::vector<std::filesystem::path> ManifestPaths()
+{
+  std::vector<std::filesystem::path> paths;
+  if ( const char* manifest = std::getenv( "RUNFILES_MANIFEST_FILE" ); manifest && *manifest )
+  {
+    paths.emplace_back( manifest );
+  }
+  if ( const char* runfiles = std::getenv( "RUNFILES_DIR" ); runfiles && *runfiles )
+  {
+    paths.push_back( std::filesystem::path( runfiles ) / "MANIFEST" );
+  }
+  paths.emplace_back( "MANIFEST" );
+  auto executable = GetExecutablePath();
+  if ( !executable.empty() )
+  {
+    auto adjacentManifest = executable;
+    adjacentManifest += ".runfiles_manifest";
+    paths.push_back( adjacentManifest );
+    executable += ".runfiles";
+    paths.push_back( executable / "MANIFEST" );
+  }
+  return paths;
+}
+}
 
 ManifestDiskFileDevice::ManifestDiskFileDevice( const char* rootDirectory )
   : m_fallback( new DiskFileDevice( rootDirectory ) ),
@@ -27,42 +54,17 @@ void ManifestDiskFileDevice::LoadManifest()
   }
   m_manifestLoaded = true;
 
-  // Try 3 sources in order:
-  // 1. RUNFILES_MANIFEST_FILE env var (bazel test sets this)
-  const wchar_t* manifestEnv = _wgetenv( L"RUNFILES_MANIFEST_FILE" );
-  if ( manifestEnv != nullptr && manifestEnv[0] != L'\0' )
+  for ( const auto& path : ManifestPaths() )
   {
-    std::string narrowPath( manifestEnv, manifestEnv + wcslen( manifestEnv ) );
-    LoadManifestFromFile( narrowPath, m_manifestMap );
+    LoadManifestFromFile( path, m_manifestMap );
     if ( !m_manifestMap.empty() )
     {
       return;
     }
-  }
-
-  // 2. CWD/MANIFEST (bazel run sets CWD to .runfiles/ directory)
-  boost::filesystem::path cwdManifest = boost::filesystem::current_path() / "MANIFEST";
-  if ( boost::filesystem::exists( cwdManifest ) )
-  {
-    LoadManifestFromFile( cwdManifest.generic_string(), m_manifestMap );
-    if ( !m_manifestMap.empty() )
-    {
-      return;
-    }
-  }
-
-  // 3. exe/.runfiles_manifest (next to the exe as build artifact)
-  wchar_t exePath[MAX_PATH];
-  if ( GetModuleFileNameW( nullptr, exePath, MAX_PATH ) > 0 )
-  {
-    std::wstring exePathWide( exePath );
-    std::wstring manifestPath = exePathWide + L".runfiles_manifest";
-    std::string narrowManifestPath( manifestPath.begin(), manifestPath.end() );
-    LoadManifestFromFile( narrowManifestPath, m_manifestMap );
   }
 }
 
-void ManifestDiskFileDevice::LoadManifestFromFile( const std::string& filepath,
+void ManifestDiskFileDevice::LoadManifestFromFile( const std::filesystem::path& filepath,
                                                    std::map<std::string, std::string>& map )
 {
   std::ifstream manifestFile( filepath );
@@ -147,153 +149,17 @@ void ManifestDiskFileDevice::Close( File* file ) { m_fallback->Close( file ); }
 
 std::string ManifestDiskFileDevice::ResolveRunfile( const std::string& filename )
 {
-  // Static method to resolve a runfile filename to its absolute path
-  // Load manifest from 3 sources
-  std::map<std::string, std::string> manifestMap;
-
-  // 1. RUNFILES_MANIFEST_FILE env var
-  const wchar_t* manifestEnv = _wgetenv( L"RUNFILES_MANIFEST_FILE" );
-  if ( manifestEnv != nullptr && manifestEnv[0] != L'\0' )
+  for ( const auto& path : ManifestPaths() )
   {
-    std::string narrowPath( manifestEnv, manifestEnv + wcslen( manifestEnv ) );
-    std::ifstream manifestFile( narrowPath );
-    if ( manifestFile.is_open() )
+    std::map<std::string, std::string> manifest;
+    LoadManifestFromFile( path, manifest );
+    const auto it = manifest.find( filename );
+    if ( it != manifest.end() && boost::filesystem::exists( it->second ) )
     {
-      std::string line;
-      while ( std::getline( manifestFile, line ) )
-      {
-        size_t spacePos = line.find( ' ' );
-        if ( spacePos != std::string::npos )
-        {
-          std::string workspaceRelativePath = line.substr( 0, spacePos );
-          std::string absolutePath = line.substr( spacePos + 1 );
-
-          size_t lastSlash = workspaceRelativePath.find_last_of( "/\\" );
-          std::string leafFilename;
-          if ( lastSlash != std::string::npos )
-          {
-            leafFilename = workspaceRelativePath.substr( lastSlash + 1 );
-          }
-          else
-          {
-            leafFilename = workspaceRelativePath;
-          }
-
-          if ( !leafFilename.empty() && !absolutePath.empty() )
-          {
-            manifestMap[leafFilename] = absolutePath;
-          }
-        }
-      }
-      manifestFile.close();
-      if ( !manifestMap.empty() )
-      {
-        auto it = manifestMap.find( filename );
-        if ( it != manifestMap.end() && boost::filesystem::exists( it->second ) )
-        {
-          return it->second;
-        }
-      }
+      return it->second;
     }
   }
-
-  // 2. CWD/MANIFEST
-  boost::filesystem::path cwdManifest = boost::filesystem::current_path() / "MANIFEST";
-  if ( boost::filesystem::exists( cwdManifest ) )
-  {
-    manifestMap.clear();
-    std::ifstream manifestFile( cwdManifest.generic_string() );
-    if ( manifestFile.is_open() )
-    {
-      std::string line;
-      while ( std::getline( manifestFile, line ) )
-      {
-        size_t spacePos = line.find( ' ' );
-        if ( spacePos != std::string::npos )
-        {
-          std::string workspaceRelativePath = line.substr( 0, spacePos );
-          std::string absolutePath = line.substr( spacePos + 1 );
-
-          size_t lastSlash = workspaceRelativePath.find_last_of( "/\\" );
-          std::string leafFilename;
-          if ( lastSlash != std::string::npos )
-          {
-            leafFilename = workspaceRelativePath.substr( lastSlash + 1 );
-          }
-          else
-          {
-            leafFilename = workspaceRelativePath;
-          }
-
-          if ( !leafFilename.empty() && !absolutePath.empty() )
-          {
-            manifestMap[leafFilename] = absolutePath;
-          }
-        }
-      }
-      manifestFile.close();
-      if ( !manifestMap.empty() )
-      {
-        auto it = manifestMap.find( filename );
-        if ( it != manifestMap.end() && boost::filesystem::exists( it->second ) )
-        {
-          return it->second;
-        }
-      }
-    }
-  }
-
-  // 3. exe/.runfiles_manifest
-  wchar_t exePath[MAX_PATH];
-  if ( GetModuleFileNameW( nullptr, exePath, MAX_PATH ) > 0 )
-  {
-    std::wstring exePathWide( exePath );
-    std::wstring manifestPath = exePathWide + L".runfiles_manifest";
-    std::string narrowManifestPath( manifestPath.begin(), manifestPath.end() );
-    manifestMap.clear();
-    std::ifstream manifestFile( narrowManifestPath );
-    if ( manifestFile.is_open() )
-    {
-      std::string line;
-      while ( std::getline( manifestFile, line ) )
-      {
-        size_t spacePos = line.find( ' ' );
-        if ( spacePos != std::string::npos )
-        {
-          std::string workspaceRelativePath = line.substr( 0, spacePos );
-          std::string absolutePath = line.substr( spacePos + 1 );
-
-          size_t lastSlash = workspaceRelativePath.find_last_of( "/\\" );
-          std::string leafFilename;
-          if ( lastSlash != std::string::npos )
-          {
-            leafFilename = workspaceRelativePath.substr( lastSlash + 1 );
-          }
-          else
-          {
-            leafFilename = workspaceRelativePath;
-          }
-
-          if ( !leafFilename.empty() && !absolutePath.empty() )
-          {
-            manifestMap[leafFilename] = absolutePath;
-          }
-        }
-      }
-      manifestFile.close();
-      if ( !manifestMap.empty() )
-      {
-        auto it = manifestMap.find( filename );
-        if ( it != manifestMap.end() && boost::filesystem::exists( it->second ) )
-        {
-          return it->second;
-        }
-      }
-    }
-  }
-
-  // Return empty string if not found
-  return "";
+  return {};
 }
 
 } // namespace Nebulae

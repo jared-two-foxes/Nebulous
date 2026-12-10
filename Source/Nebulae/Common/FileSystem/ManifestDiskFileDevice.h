@@ -2,6 +2,7 @@
 #define NEBULAE_COMMON_FILESYSTEM_MANIFESTDISKFILEDEVICE_H_
 
 #include <Nebulae/Common/Common.h>
+#include <filesystem>
 #include <map>
 
 namespace Nebulae
@@ -24,7 +25,7 @@ public:
 
 private:
   void LoadManifest();
-  static void LoadManifestFromFile( const std::string& filepath, std::map<std::string, std::string>& map );
+  static void LoadManifestFromFile( const std::filesystem::path& filepath, std::map<std::string, std::string>& map );
 
   DiskFileDevice* m_fallback;
   std::string m_rootDirectory;

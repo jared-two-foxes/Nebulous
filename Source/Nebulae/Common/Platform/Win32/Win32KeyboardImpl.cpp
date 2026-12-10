@@ -236,9 +236,6 @@ void SetKeyState( uint8* keyboardState, KeyCode virtualKey, bool down, bool togg
   }
 }
 
-Keyboard::Keyboard() = default;
-
-
 bool Keyboard::IsKeyDown( KeyCode virtualKey ) const
 {
   return std::bitset<sizeof( uint8 ) * CHAR_BIT>( m_keyboardState[virtualKey] ).test( 7 );
