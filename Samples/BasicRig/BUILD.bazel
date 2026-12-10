@@ -8,9 +8,14 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 cc_binary(
     name = "basic_rig",
     srcs = glob(["*.cpp", "*.h"], allow_empty = True),
-    data = glob(["*.glsl", "*.vsh", "*.fsh", "*.png"], allow_empty = True) + ["//RenderSystems/GL:nebulous_gl3"],
-    linkopts = ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
-    target_compatible_with = ["@platforms//os:windows"],
+    data = select({
+        "@platforms//os:linux": ["//RenderSystems/GL:libnebulous_gl3.so"],
+        "//conditions:default": ["//RenderSystems/GL:nebulous_gl3"],
+    }),
+    linkopts = select({
+        "@platforms//os:windows": ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
-    deps = ["//Source/Nebulae:nebulae"],
+    deps = ["//Source/Nebulae/Alpha:alpha"],
 )
