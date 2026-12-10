@@ -4,6 +4,7 @@
 #include <Nebulae/Common/Common.h>
 
 #include "Core/ComponentCache.h"
+#include "Core/Entity.h"
 #include "Core/EntityPool.h"
 #include "Core/TemplateCache.h"
 
