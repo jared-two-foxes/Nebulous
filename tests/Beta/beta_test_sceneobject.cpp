@@ -190,7 +190,10 @@ std::string ReadSceneObjectSource( const std::string& relativePath )
   if ( !runfilesDir )
     runfilesDir = std::getenv( "TEST_SRCDIR" );
   if ( runfilesDir )
-    sourcePath = std::string( runfilesDir ) + "/" + relativePath;
+  {
+    const char* workspace = std::getenv( "TEST_WORKSPACE" );
+    sourcePath = std::string( runfilesDir ) + "/" + ( workspace ? std::string( workspace ) + "/" : "" ) + relativePath;
+  }
 
   std::ifstream source( sourcePath, std::ios::binary );
   if ( !source.is_open() )

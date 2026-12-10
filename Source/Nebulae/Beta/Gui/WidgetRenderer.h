@@ -33,11 +33,12 @@ public:
 private:
   FileArchivePtr m_fileSystem;                ///< File Access object.
   Scheme* m_activeScheme;                     ///< Active skin to use while rendering.
-  std::vector<FontRenderer*> m_fontRenderers; ///< List of font renderers.
+  std::vector<std::unique_ptr<FontRenderer>> m_fontRenderers; ///< List of font renderers.
   const Widget* m_focusWidget;                ///< The widget which is currently considered the focus.
 
 public:
   WidgetRenderer( FileArchivePtr fileSystem, SpriteBatch* batcher, RenderSystemPtr renderSystem );
+  ~WidgetRenderer();
 
   FontRenderer* AddFont( const std::shared_ptr<Font>& font );
   void SetFocusWindow( Widget* focusWidget );

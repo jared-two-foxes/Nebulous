@@ -39,13 +39,18 @@ bazel test //... --test_output=errors
 | bazel build --config=opt //... | Release (optimized) build |
 | bazel clean && bazel build //... | Clean + full rebuild |
 
-### Run AlphaQuad on Linux
+### Build and run samples on Linux
 
 Use GCC 14 or newer, Bazelisk, SDL2 and OpenGL development libraries, and a graphical session with OpenGL 3.2 compatibility support. On Debian or Ubuntu, install `libsdl2-dev` and `libgl-dev`.
 
 ```sh
+bazel build //Samples/...
 bazel run //Samples/AlphaQuad:alpha_quad
+bazel run //Samples/BasicRig:basic_rig
+bazel run //Samples/Application:application
 ```
+
+The other runnable targets are `//Samples/Simple:simple`, `//Samples/GuiTest:gui_test`, and `//Samples/Entity:entity`. Press Escape in Application to close the rotating-cube sample.
 
 ## Project Structure
 

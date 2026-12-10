@@ -60,8 +60,11 @@ ExampleScreen::ExampleScreen( const std::string& name, RenderSystemPtr renderSys
 ExampleScreen::~ExampleScreen() {}
 
 
-void ExampleScreen::Enter( StateStack* /*caller*/ )
+void ExampleScreen::Enter( StateStack* caller )
 {
+  m_platform = caller->GetPlatform().get();
+  caller->AddInputListener( this );
+
   //
   // Setup camera.
   //
@@ -107,12 +110,22 @@ void ExampleScreen::Enter( StateStack* /*caller*/ )
 }
 
 
-void ExampleScreen::Exit( StateStack* /*caller*/ ) {}
+void ExampleScreen::Exit( StateStack* caller )
+{
+  caller->RemoveInputListener( this );
+  m_platform = nullptr;
+}
+
+void ExampleScreen::KeyPressed( KeyCode key, uint32, Flags<ModKey> )
+{
+  if ( key == VKC_ESCAPE && m_platform )
+    m_platform->Exit( 1 );
+}
 
 
 void ExampleScreen::Update( float fDeltaTimeStep, StateStack* /*pCaller*/ )
 {
-  m_rotation += fDeltaTimeStep * 5.0f;
+  m_rotation += fDeltaTimeStep * 45.0f;
   if ( m_rotation > 360.0f )
   {
     m_rotation -= 360.0f;
@@ -127,8 +140,10 @@ void ExampleScreen::Render() const
   Matrix4 proj = m_camera->GetProjectionMatrix();
 
   {
-    Matrix4 model;
-    model.SetIdentity();
+    const Real angle = m_rotation * gDegreesToRadians;
+    const Real c = std::cos( angle );
+    const Real s = std::sin( angle );
+    Matrix4 model( c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1 );
 
     Vector4 diffuse( 1.0f, 0.4f, 0.4f, 1.0f );
 
@@ -178,9 +193,6 @@ void ExampleScreen::DrawCube( Matrix4& model, Matrix4& view, Matrix4& projection
   Matrix3 normalMatrix3( mv.ptr()[0], mv.ptr()[1], mv.ptr()[2], mv.ptr()[4], mv.ptr()[5], mv.ptr()[6], mv.ptr()[8],
                          mv.ptr()[9], mv.ptr()[10] );
   normalMatrix3 = normalMatrix3.inverse().transpose();
-
-  Real normalBuffer[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
-  normalMatrix3.getOpenGLSubMatrix( &normalBuffer[0] );
 
   m_renderSystem->SetUniformBinding( worldVarDef, mvp );
   m_renderSystem->SetUniformBinding( modelViewVarDef, mv );

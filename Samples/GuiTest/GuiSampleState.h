@@ -12,6 +12,8 @@ class GuiInputListener;
 class GuiManager;
 class RenderSystem;
 class WidgetRenderer;
+class SpriteBatch;
+class SubTexture;
 
 /** GuiSampleState.
  */
@@ -26,7 +28,9 @@ private:
   GuiManager* m_pGuiManager;       /// The gui manager. Strong Reference.
   GuiInputListener* m_inputListener;
   FontManager* m_fontMgr;
-  WidgetRenderer* m_renderer;
+  WidgetRenderer* m_renderer = nullptr;
+  std::unique_ptr<SpriteBatch> m_batcher;
+  std::vector<std::unique_ptr<SubTexture>> m_buttonGraphics;
 
 public:
   /** \name Structors */ ///@{

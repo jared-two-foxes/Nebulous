@@ -39,11 +39,11 @@ void SimpleState::Enter( Nebulae::StateStack* caller )
   m_pCamera->SetOrtho( window->GetWidth(), window->GetHeight(), 0.1f, 1000.0f );
 
 
-  static const Real fVertices[] = { -50.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-                                    50.0f,  0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+  static const Real fVertices[] = { -50.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                                     50.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
   // Attempt to create a Buffer of video memory
-  HardwareBuffer* pBuffer = m_pRenderSystem->CreateBuffer( "DebugBuffer", HBU_STATIC, 14 * sizeof( Real ),
+  HardwareBuffer* pBuffer = m_pRenderSystem->CreateBuffer( "DebugBuffer", HBU_STATIC, sizeof( fVertices ),
                                                            HardwareBufferBinding::HBB_VERTEX, (void*)&fVertices[0] );
 
   // Attempt to create a vertex shader.
@@ -52,13 +52,12 @@ void SimpleState::Enter( Nebulae::StateStack* caller )
   // Attempt to create a fragment shader.
   HardwareShader* pPixelShader = m_pRenderSystem->CreateShader( "debug_fs.glsl", PIXEL_SHADER );
 
-  // @todo [jared.watt 25.05.2013] Leaks. Needs to be deleted somewhere.
-  VertexDeceleration* pVertexDecl = new VertexDeceleration( 3 );
-  pVertexDecl->AddElement( VET_FLOAT3, VES_POSITION, 0 );
-  pVertexDecl->AddElement( VET_FLOAT4, VES_DIFFUSE, 0 );
+  VertexDeceleration vertexDecl( 2 );
+  vertexDecl.AddElement( VET_FLOAT3, VES_POSITION, 0 );
+  vertexDecl.AddElement( VET_FLOAT4, VES_DIFFUSE, 0 );
 
   // Attempt to create an input layout
-  InputLayout* pInputLayout = m_pRenderSystem->CreateInputLayout( "DebugLayout", pVertexDecl, pVertexShader );
+  InputLayout* pInputLayout = m_pRenderSystem->CreateInputLayout( "DebugLayout", &vertexDecl, pVertexShader );
 }
 
 void SimpleState::Exit( Nebulae::StateStack* caller ) { (void)caller; }

@@ -1,6 +1,6 @@
 
 #include "IntelligenceSystem.h"
-#include "Samples/Entity/Entities/Boid.h"
+#include "Entities/Boid.h"
 
 namespace Sample
 {

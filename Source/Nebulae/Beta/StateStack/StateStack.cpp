@@ -25,6 +25,13 @@ StateStack::~StateStack()
 }
 
 
+void StateStack::Destroy()
+{
+  Clear();
+  Application::Destroy();
+}
+
+
 void StateStack::Clear()
 ///
 /// Clears all internal resources.

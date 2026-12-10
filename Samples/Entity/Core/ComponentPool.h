@@ -3,7 +3,7 @@
 
 #include <Nebulae/Common/Common.h>
 
-#include <Samples/Entity/Core/ComponentType.h>
+#include <Core/ComponentType.h>
 
 namespace Sample
 {

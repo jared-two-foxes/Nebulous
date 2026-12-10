@@ -56,7 +56,9 @@ void Application::Initiate( int w, int h )
   Setup( w, h );
 
   // Flag Application as being initialized
-  m_bInitialized = true;
+  m_bInitialized = m_pRenderSystem && m_pRenderSystem->IsInitialized();
+  if ( !m_bInitialized )
+    Application::Destroy();
 }
 
 void Application::Destroy()
@@ -68,7 +70,12 @@ void Application::Destroy()
 ///
 {
   m_pRenderSystem.reset();
-  m_pPlatform->DestroyWindow( m_pMainWindow );
+  if ( m_pPlatform )
+  {
+    if ( m_pMainWindow )
+      m_pPlatform->DestroyWindow( m_pMainWindow );
+    m_pPlatform->Destroy();
+  }
   m_pMainWindow.reset();
   m_pPlatform.reset();
   NE_SetModuleLogger( nullptr );
@@ -90,13 +97,15 @@ void Application::Run()
 {
   if ( !IsInitialized() )
   {
-    Initiate( NULL );
+    Initiate();
   }
 
-#if NE_PLATFORM == NE_PLATFORM_WIN32
-  // Start the render loop
-  StartGameLoop();
-  Destroy();
+#if NE_PLATFORM == NE_PLATFORM_WIN32 || NE_PLATFORM == NE_PLATFORM_LINUX
+  if ( IsInitialized() )
+  {
+    StartGameLoop();
+    Destroy();
+  }
 #endif
 }
 
@@ -108,28 +117,19 @@ void Application::StartGameLoop()
 /// @return
 ///   Nothing
 ///
-/// @note
-///   Assumes that only Win32 is executing through this function.
-///
 {
   uint64 lastProcessedUpTime = m_pPlatform->GetClock().GetUpTime();
 
   // Start loop
   while ( !m_pPlatform->ShouldExit() )
   {
-    // Check message pump, quit if exit message was received.
-    if ( m_pPlatform->MessagePump() )
-    {
-      m_pPlatform->Exit( 1 );
-    }
+    if ( m_pPlatform->MessagePump() || m_pPlatform->ShouldExit() )
+      break;
 
     m_pPlatform->GetClock().MarkThisTick();
-
-#if NE_PLATFORM == NE_PLATFORM_WIN32
     uint64 timeNow = m_pPlatform->GetClock().GetUpTime();
     uint64 diff = timeNow - lastProcessedUpTime;
     lastProcessedUpTime += ProcessApplicationLoop( diff );
-#endif
   }
 }
 
@@ -198,9 +198,11 @@ Application::PlatformPtr Application::CreatePlatform()
 ///
 {
   m_pPlatform = CreateAndInitiatePlatform();
+  if ( m_pPlatform && !m_pPlatform->Initiate() )
+    m_pPlatform.reset();
+
   if ( m_pPlatform )
   {
-    m_pPlatform->Initiate();
 
 #if !defined( USE_ZIPDEVICE_AS_DEFAULT_ROOT )
     m_pPlatform->GetFileSystem()->Mount( "disk", new ManifestDiskFileDevice( "" ) );
@@ -217,7 +219,8 @@ void Application::Setup( int w, int h )
 /// Sets up all of the sub systems being required to run the Application.
 ///
 {
-  NE_ASSERT( m_pPlatform != NULL, "Platform is uninitialized." );
+  if ( !m_pPlatform )
+    return;
 
   // Create the window
   if ( m_pMainWindow == nullptr )
@@ -235,13 +238,8 @@ void Application::Setup( int w, int h )
 
   // Create RenderSystem for the application
   m_pRenderSystem = ::CreateRenderSystem( OPENGL_3, m_pPlatform->GetFileSystem(), m_pMainWindow );
-  if ( m_pRenderSystem == nullptr )
-  {
-    m_pMainWindow.reset();
-    return;
-  }
-
-  m_pRenderSystem->Initiate();
+  if ( m_pRenderSystem && !m_pRenderSystem->Initiate() )
+    m_pRenderSystem.reset();
 }
 
 Application::WindowPtr Application::CreateApplicationWindow( int w, int h )

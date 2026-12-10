@@ -217,7 +217,7 @@ bool FontRenderer::Init( File* is )
                   float( it->second.lr.x ) / width, float( it->second.lr.y ) / height );
   }
 
-  return OverlayRenderer::Init();
+  return m_batcher != nullptr || OverlayRenderer::Init();
 }
 
 

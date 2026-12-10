@@ -121,6 +121,7 @@ cc_test(
         ":test_assets",
         ":material_serializer_source",
         ":scene_object_source",
+        "//Source/Nebulae/Beta:legacy_uniform_parameters_sources",
     ],
     visibility = ["//visibility:public"],
 )

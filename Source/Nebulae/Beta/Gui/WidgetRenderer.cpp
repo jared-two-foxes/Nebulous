@@ -47,19 +47,21 @@ WidgetRenderer::WidgetRenderer( FileArchivePtr fileSystem, SpriteBatch* batcher,
 }
 
 
+WidgetRenderer::~WidgetRenderer() = default;
+
 FontRenderer* WidgetRenderer::AddFont( const std::shared_ptr<Font>& font )
 {
-  FontRenderer* fontRenderer = new FontRenderer( m_renderDevice, m_batcher, font );
+  auto fontRenderer = std::make_unique<FontRenderer>( m_renderDevice, m_batcher, font );
 
   File* is = m_fileSystem->Open( NE_DEFAULT_ROOTDEVICE, font->FontName() );
   if ( is != nullptr )
   {
     fontRenderer->Init( is );
+    m_fileSystem->Close( is );
   }
 
-  m_fontRenderers.push_back( fontRenderer );
-
-  return fontRenderer;
+  m_fontRenderers.push_back( std::move( fontRenderer ) );
+  return m_fontRenderers.back().get();
 }
 
 void WidgetRenderer::SetFocusWindow( Widget* focusWidget ) { m_focusWidget = focusWidget; }
@@ -134,12 +136,11 @@ void WidgetRenderer::Render( const std::list<Widget*>& widgets )
 
 const FontRenderer* WidgetRenderer::FindFontRendererByFont( const std::shared_ptr<Font>& font ) const
 {
-  std::vector<FontRenderer*>::const_iterator itr, end_itr = m_fontRenderers.end();
-  for ( itr = m_fontRenderers.begin(); itr != end_itr; ++itr )
+  for ( const auto& renderer : m_fontRenderers )
   {
-    if ( ( *itr )->GetFont() == font )
+    if ( renderer->GetFont() == font )
     {
-      return ( *itr );
+      return renderer.get();
     }
   }
 

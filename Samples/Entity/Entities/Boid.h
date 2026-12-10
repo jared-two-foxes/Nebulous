@@ -2,10 +2,10 @@
 #define NEBULAE_ENTITY_ENTITIES_BOID_H_
 
 
-#include <Samples/Entity/Components/MotionComponent.h>
-#include <Samples/Entity/Components/PlacementComponent.h>
-#include <Samples/Entity/Core/Entity.h>
-#include <Samples/Entity/Core/EntityManager.h>
+#include <Components/MotionComponent.h>
+#include <Components/PlacementComponent.h>
+#include <Core/Entity.h>
+#include <Core/EntityManager.h>
 
 namespace Sample
 {

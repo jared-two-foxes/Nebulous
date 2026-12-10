@@ -1,7 +1,7 @@
 
 #include "TemplateCache.h"
 
-#include <Samples/Entity/Core/EntityTemplate.h>
+#include <Core/EntityTemplate.h>
 
 // #include <MurmurHash3.h>
 

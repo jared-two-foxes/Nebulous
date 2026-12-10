@@ -103,12 +103,13 @@ private:
 
 private:
   RenderSystemPtr m_renderDevice;
-  Material* m_material; //< not good really.
+  std::unique_ptr<Material> m_material;
   QuadMap m_quads;
 
 public:
   SpriteBatch( const RenderSystemPtr& m_renderSystem ); //< This should take the window not the device?
 
+  ~SpriteBatch();
   bool Init();
 
   void AddQuad( GlyphState* state, std::size_t count );

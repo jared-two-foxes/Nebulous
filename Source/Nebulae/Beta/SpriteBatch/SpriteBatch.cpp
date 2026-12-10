@@ -17,6 +17,8 @@ using namespace Nebulae;
 
 SpriteBatch::SpriteBatch( const RenderSystemPtr& renderDevice ) : m_renderDevice( renderDevice ) {}
 
+SpriteBatch::~SpriteBatch() = default;
+
 bool SpriteBatch::Init()
 {
   NE_ASSERT( m_renderDevice, "Valid RenderDevice is not set for the SpriteBatch Init function" );
@@ -42,7 +44,10 @@ bool SpriteBatch::Init()
   }
 
 
-  m_material = new Material( "materials//batch.material" );
+  if ( !vertexShader || !vertexShader->IsLoaded() || !pixelShader || !pixelShader->IsLoaded() )
+    return false;
+
+  m_material = std::make_unique<Material>( "materials//batch.material" );
   Pass* pass = m_material->CreatePass();
   pass->SetVertexShader( vertexShader );
   pass->SetPixelShader( pixelShader );

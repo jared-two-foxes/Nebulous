@@ -1,7 +1,7 @@
 
 #include "EntityManager.h"
 
-#include <Samples/Entity/Core/Entity.h>
+#include <Core/Entity.h>
 
 namespace Sample
 {

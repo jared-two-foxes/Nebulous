@@ -1,13 +1,13 @@
 
 #include "SampleState.h"
 
-#include <Samples/Entity/Core/Entity.h>
-#include <Samples/Entity/Core/EntityManager.h>
-#include <Samples/Entity/Entities/Boid.h>
-#include <Samples/Entity/Systems/IntelligenceSystem.h>
-#include <Samples/Entity/Systems/MotionSystem.h>
+#include <Core/Entity.h>
+#include <Core/EntityManager.h>
+#include <Entities/Boid.h>
+#include <Systems/IntelligenceSystem.h>
+#include <Systems/MotionSystem.h>
 
-#include <Samples/Entity/Systems/EntityRenderSystem.h>
+#include <Systems/EntityRenderSystem.h>
 
 #include <Nebulae/Beta/Debug/DebugUtil.h>
 #include <Nebulae/Beta/StateStack/StateStack.h>
@@ -82,7 +82,12 @@ void SampleState::Enter( Nebulae::StateStack* caller )
   m_motionSystem = new MotionSystem();
 
   m_entityRenderer = new EntityRenderSystem( caller->GetRenderSystem() );
-  m_entityRenderer->Init( entityCount );
+  if ( !m_entityRenderer->Init( entityCount, caller->GetPlatform()->GetFileSystem() ) )
+  {
+    NE_LOG_ERROR( "Entity", "Could not initialize the boid renderer" );
+    caller->GetPlatform()->Exit( 1 );
+    return;
+  }
 
 #ifdef _DEBUG
   m_debugRenderer = new Nebulae::DebugUtil( caller->GetRenderSystem() );

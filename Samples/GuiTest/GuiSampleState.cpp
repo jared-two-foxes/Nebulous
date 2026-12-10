@@ -20,6 +20,7 @@
 #include <Nebulae/Beta/Gui/WidgetFactory.h>
 #include <Nebulae/Beta/Gui/WidgetRenderer.h>
 #include <Nebulae/Beta/StateStack/StateStack.h>
+#include <Nebulae/Beta/SpriteBatch/SpriteBatch.h>
 
 
 using namespace Nebulae;
@@ -57,20 +58,33 @@ void GuiSampleState::SetupInternalSystems( StateStack* caller )
   m_fontMgr = new FontManager();
   m_pGuiManager = new GuiManager( caller->GetPlatform()->GetFileSystem(), m_pRenderSystem );
   m_inputListener = new GuiInputListener( *m_pGuiManager );
-  m_renderer = new WidgetRenderer( caller->GetPlatform()->GetFileSystem(), nullptr, m_pRenderSystem );
+  m_batcher = std::make_unique<SpriteBatch>( m_pRenderSystem );
+  if ( !m_batcher->Init() )
+  {
+    NE_LOG_ERROR( "GuiTest", "Could not initialize the sprite batch" );
+    caller->GetPlatform()->Exit( 1 );
+    return;
+  }
+  m_renderer = new WidgetRenderer( caller->GetPlatform()->GetFileSystem(), m_batcher.get(), m_pRenderSystem );
 }
 
 void GuiSampleState::SetupGuiComponents( StateStack* caller )
 {
   // Should be created and passed to the GuiManager on initiation?
   Texture* pPlayTexture = m_pRenderSystem->CreateTexture( "menu_btn_play.png" );
-  Texture* pAboutTexture = m_pRenderSystem->CreateTexture( "menu_btn_about.png" );
-  Texture* pHighScoreTexture = m_pRenderSystem->CreateTexture( "menu_btn_hiS.png" );
-  Texture* pOptionsTexture = m_pRenderSystem->CreateTexture( "menu_btn_options.png" );
-  SubTexture* pPlaySubTexture = new SubTexture( pPlayTexture, 0, 0, 1.0f, 1.0f );
-  SubTexture* pAboutSubTexture = new SubTexture( pAboutTexture, 0, 0, 1.0f, 1.0f );
-  SubTexture* pHighScoreSubTexture = new SubTexture( pHighScoreTexture, 0, 0, 1.0f, 1.0f );
-  SubTexture* pOptionsSubTexture = new SubTexture( pOptionsTexture, 0, 0, 1.0f, 1.0f );
+  Texture* pAboutTexture = m_pRenderSystem->CreateTexture( "default.png" );
+  Texture* pHighScoreTexture = m_pRenderSystem->CreateTexture( "gradient.png" );
+  Texture* pOptionsTexture = m_pRenderSystem->CreateTexture( "white.png" );
+  const auto addGraphic = [&]( Texture* texture )
+  {
+    m_buttonGraphics.push_back( std::make_unique<SubTexture>( texture, 0, 0, 1.0f, 1.0f ) );
+    return m_buttonGraphics.back().get();
+  };
+
+  SubTexture* pPlaySubTexture = addGraphic( pPlayTexture );
+  SubTexture* pAboutSubTexture = addGraphic( pAboutTexture );
+  SubTexture* pHighScoreSubTexture = addGraphic( pHighScoreTexture );
+  SubTexture* pOptionsSubTexture = addGraphic( pOptionsTexture );
 
   const std::shared_ptr<Nebulae::WidgetFactory> factory = m_pGuiManager->GetWidgetFactory();
 
@@ -114,18 +128,18 @@ void GuiSampleState::SetupGuiComponents( StateStack* caller )
   //
   // Setup text labels.
   //
-  std::shared_ptr<Font> arialPtr = m_pGuiManager->GetFont( "fonts/arial.ttf", 24 );
-  std::shared_ptr<Font> groboldPtr = m_pGuiManager->GetFont( "fonts/grobold.ttf", 24 );
-  std::shared_ptr<Font> celestiaPtr = m_pGuiManager->GetFont( "fonts/celestia redux.ttf", 24 );
+  std::shared_ptr<Font> regularFont = m_pGuiManager->GetFont( "consola.ttf", 24 );
+  std::shared_ptr<Font> boldFont = m_pGuiManager->GetFont( "consolab.ttf", 24 );
+  std::shared_ptr<Font> italicFont = m_pGuiManager->GetFont( "consolai.ttf", 24 );
 
   TextControl* pLabel1 =
-    factory->CreateTextControl( 0, 600, 200, 100, "The quick brown fox jumps over the lazy dog!", arialPtr, CLR_YELLOW,
+    factory->CreateTextControl( 0, 600, 200, 100, "The quick brown fox jumps over the lazy dog!", regularFont, CLR_YELLOW,
                                 FORMAT_TOP | FORMAT_LEFT | FORMAT_WORDBREAK );
   TextControl* pLabel2 =
-    factory->CreateTextControl( 440, 600, 200, 100, "The quick brown fox jumps over the lazy dog!", groboldPtr,
+    factory->CreateTextControl( 440, 600, 200, 100, "The quick brown fox jumps over the lazy dog!", boldFont,
                                 CLR_BLUE, FORMAT_TOP | FORMAT_RIGHT | FORMAT_WORDBREAK );
   TextControl* pLabel3 =
-    factory->CreateTextControl( 220, 700, 200, 100, "The quick brown fox jumps over the lazy dog!", celestiaPtr,
+    factory->CreateTextControl( 220, 700, 200, 100, "The quick brown fox jumps over the lazy dog!", italicFont,
                                 CLR_WHITE, FORMAT_BOTTOM | FORMAT_CENTER | FORMAT_WORDBREAK );
 
   m_pGuiManager->Register( pLabel1 );
@@ -142,16 +156,23 @@ void GuiSampleState::SetupGuiComponents( StateStack* caller )
 void GuiSampleState::Enter( StateStack* caller )
 {
   SetupInternalSystems( caller );
-  SetupGuiComponents( caller );
+  if ( m_renderer )
+    SetupGuiComponents( caller );
 }
 
 void GuiSampleState::Exit( StateStack* caller )
 {
+  caller->RemoveInputListener( m_inputListener );
+  delete m_renderer;
+  m_renderer = nullptr;
+  m_batcher.reset();
+
   if ( m_pGuiManager )
   {
     delete m_pGuiManager;
   }
   m_pGuiManager = NULL;
+  m_buttonGraphics.clear();
 
   if ( m_inputListener )
   {

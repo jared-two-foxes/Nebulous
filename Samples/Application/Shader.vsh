@@ -14,13 +14,13 @@ varying vec3 v_modelViewNormal;
 
 uniform mat4 modelViewProjectionMatrix;
 uniform mat4 modelViewMatrix;
-uniform mat4 normalMatrix;
+uniform mat3 normalMatrix;
 uniform vec4 diffuseColor;
 
 void main()
 {
   v_modelViewVertex = vec3(modelViewMatrix * a_vertex);
-  v_modelViewNormal = vec3(normalMatrix * vec4(a_normal, 0.0));
+  v_modelViewNormal = normalMatrix * a_normal;
 
   gl_Position       = modelViewProjectionMatrix * a_vertex;
 }

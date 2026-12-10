@@ -118,7 +118,10 @@ TEST( MaterialSerializerSourceContract, RemoveDeadUniformTypeConversionHelper )
   if ( !runfilesDir )
     runfilesDir = std::getenv( "TEST_SRCDIR" );
   if ( runfilesDir )
-    sourcePath = std::string( runfilesDir ) + "/" + relativePath;
+  {
+    const char* workspace = std::getenv( "TEST_WORKSPACE" );
+    sourcePath = std::string( runfilesDir ) + "/" + ( workspace ? std::string( workspace ) + "/" : "" ) + relativePath;
+  }
 
   std::ifstream serializerCpp( sourcePath, std::ios::binary );
   if ( !serializerCpp.is_open() )
@@ -163,7 +166,10 @@ TEST( MaterialSerializerSourceContract, DoesNotIncludeLegacyUniformDefinitionHea
   if ( !runfilesDir )
     runfilesDir = std::getenv( "TEST_SRCDIR" );
   if ( runfilesDir )
-    sourcePath = std::string( runfilesDir ) + "/" + relativePath;
+  {
+    const char* workspace = std::getenv( "TEST_WORKSPACE" );
+    sourcePath = std::string( runfilesDir ) + "/" + ( workspace ? std::string( workspace ) + "/" : "" ) + relativePath;
+  }
 
   std::ifstream serializerCpp( sourcePath, std::ios::binary );
   if ( !serializerCpp.is_open() )
