@@ -3,6 +3,7 @@
 //
 
 #include <Nebulae/Common/Common.h>
+#include <iterator>
 
 bool Nebulae::ParseJSON( File& file, Json::Value* root )
 ///
@@ -25,7 +26,7 @@ bool Nebulae::ParseJSON( File& file, Json::Value* root )
   if ( length != 0U )
   {
     char* buffer = nullptr;
-    if ( length < ARRAYSIZE( staticBuffer ) )
+    if ( length < std::size( staticBuffer ) )
     {
       buffer = staticBuffer;
     }

@@ -7,6 +7,9 @@
 #ifdef NE_DEBUG
 #if NE_PLATFORM == NE_PLATFORM_WIN32
 #define NE_BREAKPOINT __debugbreak()
+#elif NE_PLATFORM == NE_PLATFORM_LINUX
+#include <csignal>
+#define NE_BREAKPOINT std::raise( SIGTRAP )
 #elif NE_PLATFORM == NE_PLATFORM_ANDROID
 #include <signal.h>
 #define NE_BREAKPOINT raise( SIGINT )

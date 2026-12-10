@@ -18,6 +18,7 @@ cc_binary(
         allow_empty = True,
     ) + ["//RenderSystems/GL:nebulous_gl3"],
     linkopts = ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
+    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
     deps = ["//Source/Nebulae:nebulae"],
 )

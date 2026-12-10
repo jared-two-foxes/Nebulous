@@ -25,10 +25,10 @@ class Keyboard
 ///
 {
 private:
-  uint8 m_keyboardState[VKC_LAST]; ///< key status
+  uint8 m_keyboardState[VKC_LAST]{}; ///< key status
 
 public:
-  Keyboard();
+  Keyboard() = default;
   ~Keyboard() = default;
 
   /** Updates the internal values of the current keyboard state.
