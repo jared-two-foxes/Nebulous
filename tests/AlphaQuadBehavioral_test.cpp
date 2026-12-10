@@ -224,6 +224,48 @@ public:
 // Tests
 // ============================================================================
 
+TEST( AlphaQuadBehavioral, RenderFrameStopsOnQuitBeforeRendering )
+{
+  class ClosingPlatform final : public Platform
+  {
+  public:
+    int pumps = 0;
+
+    bool Initiate() override { return true; }
+    void Destroy() override {}
+    WindowPtr CreateApplicationWindow( int, int, int, int, WindowPtr ) override { return nullptr; }
+    void DestroyWindow( WindowPtr ) override {}
+    bool MessagePump() override
+    {
+      // Bound the loop even if its caller ignores the first quit notification.
+      if ( ++pumps == 2 )
+      {
+        Exit( 1 );
+      }
+      return true;
+    }
+  } platform;
+
+  class FrameProbe final : public MockRenderSystem
+  {
+  public:
+    int clears = 0;
+    int draws = 0;
+    int swaps = 0;
+
+    void Clear() override { ++clears; }
+    void ExecuteStream( const RenderStream& ) override { ++draws; }
+    void SwapBuffers() override { ++swaps; }
+  } renderer;
+
+  RenderFrame( &platform, &renderer, RenderStream{} );
+
+  EXPECT_EQ( 1, platform.pumps );
+  EXPECT_EQ( 0, renderer.clears );
+  EXPECT_EQ( 0, renderer.draws );
+  EXPECT_EQ( 0, renderer.swaps );
+}
+
 TEST( AlphaQuadBehavioral, InitResources_Success )
 {
   MockRenderSystem rs;

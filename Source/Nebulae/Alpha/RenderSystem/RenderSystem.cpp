@@ -1,6 +1,8 @@
 
 #include "RenderSystem.h"
 
+#include <utility>
+
 #include <Nebulae/Alpha/InputLayout/InputLayoutImpl.h>
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 #include <Nebulae/Common/Window/Window.h>
@@ -13,33 +15,18 @@ RenderSystem::RenderSystem( FileSystemPtr fileSystem, WindowPtr window )
 {
 }
 
-RenderSystem::~RenderSystem()
+RenderSystem::~RenderSystem() { DestroyResources(); }
+
+void RenderSystem::DestroyResources()
 {
-  if ( m_bufferFactory != nullptr )
-  {
-    delete m_bufferFactory;
-  }
-  if ( m_layoutFactory != nullptr )
-  {
-    delete m_layoutFactory;
-  }
-  if ( m_renderTextureFactory != nullptr )
-  {
-    delete m_renderTextureFactory;
-  }
-  if ( m_samplerFactory != nullptr )
-  {
-    delete m_samplerFactory;
-  }
-  if ( m_shaderFactory != nullptr )
-  {
-    delete m_shaderFactory;
-  }
-  if ( m_textureFactory != nullptr )
-  {
-    delete m_textureFactory;
-  }
+  delete std::exchange( m_bufferFactory, nullptr );
+  delete std::exchange( m_layoutFactory, nullptr );
+  delete std::exchange( m_renderTextureFactory, nullptr );
+  delete std::exchange( m_samplerFactory, nullptr );
+  delete std::exchange( m_shaderFactory, nullptr );
+  delete std::exchange( m_textureFactory, nullptr );
 }
+
 
 const RenderSystem::WindowPtr RenderSystem::GetWindow() const { return m_window; }
 

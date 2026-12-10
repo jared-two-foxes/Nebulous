@@ -1,5 +1,6 @@
 
 #include "Includes/ProgramObject.h"
+#include <Includes/GLContext.h>
 #include "Includes/HardwareShaderImpl_OGL.h"
 
 PFNGLATTACHSHADERPROC glAttachShader = NULL;
@@ -16,18 +17,18 @@ PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocation = NULL;
 using namespace Nebulae;
 
 
-void ProgramObject::initiateFunctions()
+void ProgramObject::initiateFunctions( const GLContext& context )
 {
-  glAttachShader = (PFNGLATTACHSHADERPROC)wglGetProcAddress( "glAttachShader" );
-  glCreateProgram = (PFNGLCREATEPROGRAMPROC)wglGetProcAddress( "glCreateProgram" );
-  glDeleteProgram = (PFNGLDELETEPROGRAMPROC)wglGetProcAddress( "glDeleteProgram" );
-  glDetachShader = (PFNGLDETACHSHADERPROC)wglGetProcAddress( "glDetachShader" );
-  glLinkProgram = (PFNGLLINKPROGRAMPROC)wglGetProcAddress( "glLinkProgram" );
-  glGetProgramiv = (PFNGLGETPROGRAMIVPROC)wglGetProcAddress( "glGetProgramiv" );
-  glGetProgramInfoLog = (PFNGLGETPROGRAMINFOLOGPROC)wglGetProcAddress( "glGetProgramInfoLog" );
-  glUseProgram = (PFNGLUSEPROGRAMPROC)wglGetProcAddress( "glUseProgram" );
-  glGetActiveUniform = (PFNGLGETACTIVEUNIFORMPROC)wglGetProcAddress( "glGetActiveUniform" );
-  glGetUniformLocation = (PFNGLGETUNIFORMLOCATIONPROC)wglGetProcAddress( "glGetUniformLocation" );
+  glAttachShader = context.LoadProc<PFNGLATTACHSHADERPROC>( "glAttachShader" );
+  glCreateProgram = context.LoadProc<PFNGLCREATEPROGRAMPROC>( "glCreateProgram" );
+  glDeleteProgram = context.LoadProc<PFNGLDELETEPROGRAMPROC>( "glDeleteProgram" );
+  glDetachShader = context.LoadProc<PFNGLDETACHSHADERPROC>( "glDetachShader" );
+  glLinkProgram = context.LoadProc<PFNGLLINKPROGRAMPROC>( "glLinkProgram" );
+  glGetProgramiv = context.LoadProc<PFNGLGETPROGRAMIVPROC>( "glGetProgramiv" );
+  glGetProgramInfoLog = context.LoadProc<PFNGLGETPROGRAMINFOLOGPROC>( "glGetProgramInfoLog" );
+  glUseProgram = context.LoadProc<PFNGLUSEPROGRAMPROC>( "glUseProgram" );
+  glGetActiveUniform = context.LoadProc<PFNGLGETACTIVEUNIFORMPROC>( "glGetActiveUniform" );
+  glGetUniformLocation = context.LoadProc<PFNGLGETUNIFORMLOCATIONPROC>( "glGetUniformLocation" );
 }
 
 

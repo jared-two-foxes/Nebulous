@@ -1,5 +1,6 @@
 
 #include "Includes/HardwareBufferImpl_OGL.h"
+#include <Includes/GLContext.h>
 
 PFNGLBINDBUFFERPROC glBindBuffer = NULL;
 PFNGLDELETEBUFFERSPROC glDeleteBuffers = NULL;
@@ -10,14 +11,14 @@ PFNGLUNMAPBUFFERPROC glUnmapBuffer = NULL;
 
 using namespace Nebulae;
 
-void HardwareBufferImpl_OGL::initiateFunctions()
+void HardwareBufferImpl_OGL::initiateFunctions( const GLContext& context )
 {
-  glBindBuffer = (PFNGLBINDBUFFERPROC)wglGetProcAddress( "glBindBuffer" );
-  glDeleteBuffers = (PFNGLDELETEBUFFERSPROC)wglGetProcAddress( "glDeleteBuffers" );
-  glGenBuffers = (PFNGLGENBUFFERSPROC)wglGetProcAddress( "glGenBuffers" );
-  glBufferData = (PFNGLBUFFERDATAPROC)wglGetProcAddress( "glBufferData" );
-  glMapBuffer = (PFNGLMAPBUFFERPROC)wglGetProcAddress( "glMapBuffer" );
-  glUnmapBuffer = (PFNGLUNMAPBUFFERPROC)wglGetProcAddress( "glUnmapBuffer" );
+  glBindBuffer = context.LoadProc<PFNGLBINDBUFFERPROC>( "glBindBuffer" );
+  glDeleteBuffers = context.LoadProc<PFNGLDELETEBUFFERSPROC>( "glDeleteBuffers" );
+  glGenBuffers = context.LoadProc<PFNGLGENBUFFERSPROC>( "glGenBuffers" );
+  glBufferData = context.LoadProc<PFNGLBUFFERDATAPROC>( "glBufferData" );
+  glMapBuffer = context.LoadProc<PFNGLMAPBUFFERPROC>( "glMapBuffer" );
+  glUnmapBuffer = context.LoadProc<PFNGLUNMAPBUFFERPROC>( "glUnmapBuffer" );
 }
 
 

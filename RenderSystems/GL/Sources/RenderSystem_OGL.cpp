@@ -1,7 +1,8 @@
 
 #include "Includes/RenderSystem_OGL.h"
 
-#include <Nebulae/Common/Window/Win32/Win32Window.h>
+#include <Nebulae/Common/Window/Window.h>
+#include <Includes/GLContext.h>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -64,15 +65,21 @@ bool CheckForGLError()
 RenderSystem_OGL::RenderSystem_OGL( FileSystemPtr fileSystem, WindowPtr window )
   : RenderSystem( fileSystem, window ),
     m_name( "gl3" ),
-    m_hDC( NULL ),
-    m_hRC( NULL ),
     m_OperationMode( 0 ),
     m_boundProgram( NULL )
 {
 }
 
 
-RenderSystem_OGL::~RenderSystem_OGL() {}
+RenderSystem_OGL::~RenderSystem_OGL()
+{
+  // GL resources must be destroyed before the context member is released.
+  for ( auto* program : m_programObjects )
+  {
+    delete program;
+  }
+  DestroyResources();
+}
 
 
 const std::string& RenderSystem_OGL::GetName() const { return m_name; }
@@ -81,90 +88,18 @@ const std::string& RenderSystem_OGL::GetName() const { return m_name; }
 bool RenderSystem_OGL::Initiate()
 {
   NE_LOG_TRACE( "RenderSystem", "Initiate() entered" );
-  BYTE bits = 32;
-
-  // pfd Tells Windows How We Want Things To Be
-  static PIXELFORMATDESCRIPTOR pfd = {
-    sizeof( PIXELFORMATDESCRIPTOR ), // Size Of This Pixel Format Descriptor
-    1,                               // Version Number
-    PFD_DRAW_TO_WINDOW |             // Format Must Support Window
-      PFD_SUPPORT_OPENGL |           // Format Must Support OpenGL
-      PFD_DOUBLEBUFFER,              // Must Support Double Buffering
-    PFD_TYPE_RGBA,                   // Request An RGBA Format
-    bits,                            // Select Our Color Depth
-    0,
-    0,
-    0,
-    0,
-    0,
-    0, // Color Bits Ignored
-    0, // No Alpha Buffer
-    0, // Shift Bit Ignored
-    0, // No Accumulation Buffer
-    0,
-    0,
-    0,
-    0,              // Accumulation Bits Ignored
-    16,             // 16Bit Z-Buffer (Depth Buffer)
-    0,              // No Stencil Buffer
-    0,              // No Auxiliary Buffer
-    PFD_MAIN_PLANE, // Main Drawing Layer
-    0,              // Reserved
-    0,
-    0,
-    0 // Layer Masks Ignored
-  };
-
-  // Did We Get A Device Context?
-  m_hDC = std::static_pointer_cast<Win32Window>( m_window )->GetDC();
-  if ( m_hDC == NULL )
+  if ( IsInitialized() )
   {
-    //
-    //@todo Reset The Display
-    //
-    MessageBox( NULL, L"Can't Create A GL Device Context.", L"ERROR", MB_OK | MB_ICONEXCLAMATION );
+    return true;
+  }
+  if ( !m_window )
+  {
     return false;
   }
-
-  // Did Windows Find A Matching Pixel Format?
-  int iPixelFormat = ChoosePixelFormat( m_hDC, &pfd );
-  if ( iPixelFormat == 0 )
+  auto context = CreateGLContext( *m_window );
+  if ( !context || !context->MakeCurrent() )
   {
-    //
-    //@todo Reset The Display
-    //
-    MessageBox( NULL, L"Can't Find A Suitable PixelFormat.", L"ERROR", MB_OK | MB_ICONEXCLAMATION );
-    return false;
-  }
-
-  // Are We Able To Set The Pixel Format?
-  if ( !SetPixelFormat( m_hDC, iPixelFormat, &pfd ) )
-  {
-    //
-    //@todo Reset The Display
-    //
-    MessageBox( NULL, L"Can't Set The PixelFormat.", L"ERROR", MB_OK | MB_ICONEXCLAMATION );
-    return false;
-  }
-
-  // Are We Able To Get A Rendering Context?
-  m_hRC = wglCreateContext( m_hDC );
-  if ( m_hRC == NULL )
-  {
-    //
-    //@todo Reset The Display
-    //
-    MessageBox( NULL, L"Can't Create A GL Rendering Context.", L"ERROR", MB_OK | MB_ICONEXCLAMATION );
-    return FALSE;
-  }
-
-  // Try To Activate The Rendering Context
-  if ( !wglMakeCurrent( m_hDC, m_hRC ) )
-  {
-    //
-    //@todo Reset The Display
-    //
-    MessageBox( NULL, L"Can't Activate The GL Rendering Context.", L"ERROR", MB_OK | MB_ICONEXCLAMATION );
+    NE_LOG_ERROR( "RenderSystem", "Cannot initialize the OpenGL context" );
     return false;
   }
 
@@ -193,35 +128,36 @@ bool RenderSystem_OGL::Initiate()
   CheckForGLError();
 
   // Initialize the required opengl functions.
-  HardwareBufferImpl_OGL::initiateFunctions();
-  HardwareShaderImpl_OGL::initiateFunctions();
-  InputLayoutImpl_OGL::initiateFunctions();
-  ProgramObject::initiateFunctions();
+  HardwareBufferImpl_OGL::initiateFunctions( *context );
+  HardwareShaderImpl_OGL::initiateFunctions( *context );
+  InputLayoutImpl_OGL::initiateFunctions( *context );
+  ProgramObject::initiateFunctions( *context );
 
   // Initialize the functions required by this class.
-  glUniform1f = (PFNGLUNIFORM1FPROC)wglGetProcAddress( "glUniform1f" );
-  glUniform2f = (PFNGLUNIFORM2FPROC)wglGetProcAddress( "glUniform2f" );
-  glUniform3f = (PFNGLUNIFORM3FPROC)wglGetProcAddress( "glUniform3f" );
-  glUniform4f = (PFNGLUNIFORM4FPROC)wglGetProcAddress( "glUniform4f" );
-  glUniform1i = (PFNGLUNIFORM1IPROC)wglGetProcAddress( "glUniform1i" );
-  glUniform2i = (PFNGLUNIFORM2IPROC)wglGetProcAddress( "glUniform2i" );
-  glUniform3i = (PFNGLUNIFORM3IPROC)wglGetProcAddress( "glUniform3i" );
-  glUniform4i = (PFNGLUNIFORM4IPROC)wglGetProcAddress( "glUniform4i" );
-  glUniform1fv = (PFNGLUNIFORM1FVPROC)wglGetProcAddress( "glUniform1fv" );
-  glUniform2fv = (PFNGLUNIFORM2FVPROC)wglGetProcAddress( "glUniform2fv" );
-  glUniform3fv = (PFNGLUNIFORM3FVPROC)wglGetProcAddress( "glUniform3fv" );
-  glUniform4fv = (PFNGLUNIFORM4FVPROC)wglGetProcAddress( "glUniform4fv" );
-  glUniform1iv = (PFNGLUNIFORM1IVPROC)wglGetProcAddress( "glUniform1iv" );
-  glUniform2iv = (PFNGLUNIFORM2IVPROC)wglGetProcAddress( "glUniform2iv" );
-  glUniform3iv = (PFNGLUNIFORM3IVPROC)wglGetProcAddress( "glUniform3iv" );
-  glUniform4iv = (PFNGLUNIFORM4IVPROC)wglGetProcAddress( "glUniform4iv" );
-  glUniformMatrix2fv = (PFNGLUNIFORMMATRIX2FVPROC)wglGetProcAddress( "glUniformMatrix2fv" );
-  glUniformMatrix3fv = (PFNGLUNIFORMMATRIX3FVPROC)wglGetProcAddress( "glUniformMatrix3fv" );
-  glUniformMatrix4fv = (PFNGLUNIFORMMATRIX4FVPROC)wglGetProcAddress( "glUniformMatrix4fv" );
-  glActiveTexture = (PFNGLACTIVETEXTUREPROC)wglGetProcAddress( "glActiveTexture" );
-  glDrawElementsBaseVertex = (PFNGLDRAWELEMENTSBASEVERTEXPROC)wglGetProcAddress( "glDrawElementsBaseVertex" );
+  glUniform1f = context->LoadProc<PFNGLUNIFORM1FPROC>( "glUniform1f" );
+  glUniform2f = context->LoadProc<PFNGLUNIFORM2FPROC>( "glUniform2f" );
+  glUniform3f = context->LoadProc<PFNGLUNIFORM3FPROC>( "glUniform3f" );
+  glUniform4f = context->LoadProc<PFNGLUNIFORM4FPROC>( "glUniform4f" );
+  glUniform1i = context->LoadProc<PFNGLUNIFORM1IPROC>( "glUniform1i" );
+  glUniform2i = context->LoadProc<PFNGLUNIFORM2IPROC>( "glUniform2i" );
+  glUniform3i = context->LoadProc<PFNGLUNIFORM3IPROC>( "glUniform3i" );
+  glUniform4i = context->LoadProc<PFNGLUNIFORM4IPROC>( "glUniform4i" );
+  glUniform1fv = context->LoadProc<PFNGLUNIFORM1FVPROC>( "glUniform1fv" );
+  glUniform2fv = context->LoadProc<PFNGLUNIFORM2FVPROC>( "glUniform2fv" );
+  glUniform3fv = context->LoadProc<PFNGLUNIFORM3FVPROC>( "glUniform3fv" );
+  glUniform4fv = context->LoadProc<PFNGLUNIFORM4FVPROC>( "glUniform4fv" );
+  glUniform1iv = context->LoadProc<PFNGLUNIFORM1IVPROC>( "glUniform1iv" );
+  glUniform2iv = context->LoadProc<PFNGLUNIFORM2IVPROC>( "glUniform2iv" );
+  glUniform3iv = context->LoadProc<PFNGLUNIFORM3IVPROC>( "glUniform3iv" );
+  glUniform4iv = context->LoadProc<PFNGLUNIFORM4IVPROC>( "glUniform4iv" );
+  glUniformMatrix2fv = context->LoadProc<PFNGLUNIFORMMATRIX2FVPROC>( "glUniformMatrix2fv" );
+  glUniformMatrix3fv = context->LoadProc<PFNGLUNIFORMMATRIX3FVPROC>( "glUniformMatrix3fv" );
+  glUniformMatrix4fv = context->LoadProc<PFNGLUNIFORMMATRIX4FVPROC>( "glUniformMatrix4fv" );
+  glActiveTexture = context->LoadProc<PFNGLACTIVETEXTUREPROC>( "glActiveTexture" );
+  glDrawElementsBaseVertex = context->LoadProc<PFNGLDRAWELEMENTSBASEVERTEXPROC>( "glDrawElementsBaseVertex" );
 
 
+  m_context = std::move( context );
   return RenderSystem::Initiate();
 }
 
@@ -243,7 +179,10 @@ void RenderSystem_OGL::SetClearColour( float r, float g, float b, float a )
 void RenderSystem_OGL::SwapBuffers()
 {
   //@todo [jared.watt] Implement vsync functionality
-  ::SwapBuffers( m_hDC );
+  if ( m_context )
+  {
+    m_context->SwapBuffers();
+  }
 }
 
 
