@@ -51,6 +51,8 @@ protected:
   ShaderFactory* m_shaderFactory{ nullptr };
   TextureFactory* m_textureFactory{ nullptr };
 
+  void DestroyResources();
+
 public:
   RenderSystem( FileSystemPtr fileSystem, WindowPtr window );
   virtual ~RenderSystem();

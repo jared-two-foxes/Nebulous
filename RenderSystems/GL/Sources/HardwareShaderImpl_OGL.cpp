@@ -1,4 +1,5 @@
 #include "Includes/HardwareShaderImpl_OGL.h"
+#include <Includes/GLContext.h>
 
 #include <Nebulae/Alpha/Texture/Texture.h>
 #include <Nebulae/Common/FileSystem/FileSystem.h>
@@ -31,14 +32,14 @@ char* file_contents( File& file, GLint* iLength )
 }
 
 
-void HardwareShaderImpl_OGL::initiateFunctions()
+void HardwareShaderImpl_OGL::initiateFunctions( const GLContext& context )
 {
-  glCompileShader = (PFNGLCOMPILESHADERPROC)wglGetProcAddress( "glCompileShader" );
-  glCreateShader = (PFNGLCREATESHADERPROC)wglGetProcAddress( "glCreateShader" );
-  glDeleteShader = (PFNGLDELETESHADERPROC)wglGetProcAddress( "glDeleteShader" );
-  glGetShaderiv = (PFNGLGETSHADERIVPROC)wglGetProcAddress( "glGetShaderiv" );
-  glGetShaderInfoLog = (PFNGLGETSHADERINFOLOGPROC)wglGetProcAddress( "glGetShaderInfoLog" );
-  glShaderSource = (PFNGLSHADERSOURCEPROC)wglGetProcAddress( "glShaderSource" );
+  glCompileShader = context.LoadProc<PFNGLCOMPILESHADERPROC>( "glCompileShader" );
+  glCreateShader = context.LoadProc<PFNGLCREATESHADERPROC>( "glCreateShader" );
+  glDeleteShader = context.LoadProc<PFNGLDELETESHADERPROC>( "glDeleteShader" );
+  glGetShaderiv = context.LoadProc<PFNGLGETSHADERIVPROC>( "glGetShaderiv" );
+  glGetShaderInfoLog = context.LoadProc<PFNGLGETSHADERINFOLOGPROC>( "glGetShaderInfoLog" );
+  glShaderSource = context.LoadProc<PFNGLSHADERSOURCEPROC>( "glShaderSource" );
 }
 
 HardwareShaderImpl_OGL::HardwareShaderImpl_OGL( const std::string& strFileName, HardwareShaderType eType )

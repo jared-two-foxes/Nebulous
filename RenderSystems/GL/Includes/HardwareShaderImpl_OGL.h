@@ -7,6 +7,8 @@
 
 namespace Nebulae
 {
+
+class GLContext;
 /** HardwareShaderImpl_OGL.
  */
 class HardwareShaderImpl_OGL : public HardwareShaderImpl
@@ -24,7 +26,7 @@ public:
   // functions
   virtual bool Load( File& is ) override;
 
-  static void initiateFunctions();
+  static void initiateFunctions( const GLContext& context );
 };
 
 } // namespace Nebulae

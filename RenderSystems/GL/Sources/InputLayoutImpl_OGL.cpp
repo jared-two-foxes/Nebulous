@@ -1,5 +1,6 @@
 
 #include "Includes/InputLayoutImpl_OGL.h"
+#include <Includes/GLContext.h>
 #include "Includes/ProgramObject.h"
 
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
@@ -15,12 +16,12 @@ PFNGLVERTEXATTRIBPOINTERPROC glVertexAttribPointer = NULL;
 
 using namespace Nebulae;
 
-void InputLayoutImpl_OGL::initiateFunctions()
+void InputLayoutImpl_OGL::initiateFunctions( const GLContext& context )
 {
-  glDisableVertexAttribArray = (PFNGLDISABLEVERTEXATTRIBARRAYPROC)wglGetProcAddress( "glDisableVertexAttribArray" );
-  glEnableVertexAttribArray = (PFNGLENABLEVERTEXATTRIBARRAYPROC)wglGetProcAddress( "glEnableVertexAttribArray" );
-  glGetAttribLocation = (PFNGLGETATTRIBLOCATIONPROC)wglGetProcAddress( "glGetAttribLocation" );
-  glVertexAttribPointer = (PFNGLVERTEXATTRIBPOINTERPROC)wglGetProcAddress( "glVertexAttribPointer" );
+  glDisableVertexAttribArray = context.LoadProc<PFNGLDISABLEVERTEXATTRIBARRAYPROC>( "glDisableVertexAttribArray" );
+  glEnableVertexAttribArray = context.LoadProc<PFNGLENABLEVERTEXATTRIBARRAYPROC>( "glEnableVertexAttribArray" );
+  glGetAttribLocation = context.LoadProc<PFNGLGETATTRIBLOCATIONPROC>( "glGetAttribLocation" );
+  glVertexAttribPointer = context.LoadProc<PFNGLVERTEXATTRIBPOINTERPROC>( "glVertexAttribPointer" );
 }
 
 // constructor

@@ -1,9 +1,13 @@
 #include "quad_resources.h"
 
 #include <Nebulae/Alpha/Alpha.h>
+#include <Nebulae/Alpha/Buffer/HardwareBufferImpl.h>
+#include <Nebulae/Alpha/InputLayout/InputLayoutImpl.h>
+#include <Nebulae/Alpha/Shaders/HardwareShaderImpl.h>
 #include <Nebulae/Alpha/Shaders/UniformWrite.h>
+#include <Nebulae/Alpha/Texture/TextureImpl.h>
 #include <Nebulae/Common/FileSystem/ManifestDiskFileDevice.h>
-#include <Nebulae/Common/Platform/Win32/Win32Platform.h>
+#include <Nebulae/Common/Platform/Platform.h>
 #include <Nebulae/Common/Window/Window.h>
 
 namespace Nebulae
@@ -217,9 +221,8 @@ RenderStream BuildQuadStream( const QuadResources& res )
 
 void RenderFrame( Platform* platform, RenderSystem* renderSystem, const RenderStream& stream )
 {
-  while ( !platform->ShouldExit() )
+  while ( !platform->ShouldExit() && !platform->MessagePump() )
   {
-    platform->MessagePump();
     renderSystem->Clear();
     renderSystem->ExecuteStream( stream );
     renderSystem->SwapBuffers();

@@ -433,9 +433,7 @@ LRESULT CALLBACK NebulaeWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPa
     break;
 
   case WM_CLOSE:
-    // Destroy the window
-    window->Destroy();
-    // Send the Quit application message
+    // Let the application release its renderer before destroying the window and device context.
     PostQuitMessage( 0 );
     break;
 

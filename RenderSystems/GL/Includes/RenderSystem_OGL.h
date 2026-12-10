@@ -1,8 +1,6 @@
 #ifndef NEBULAE_RENDERSYSTEMS_GL_RENDERSYSTEM_OGL_H_
 #define NEBULAE_RENDERSYSTEMS_GL_RENDERSYSTEM_OGL_H_
 
-// #include <GL/config.h>
-
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 #include <Nebulae/Alpha/RenderStream/RenderStream.h>
 
@@ -10,6 +8,7 @@
 namespace Nebulae
 {
 
+class GLContext;
 class ProgramObject;
 
 typedef std::vector<ProgramObject*> ProgramObjectList;
@@ -21,8 +20,7 @@ class RenderSystem_OGL : public RenderSystem
 {
 private:
   std::string m_name;
-  HDC m_hDC;
-  HGLRC m_hRC;
+  std::unique_ptr<GLContext> m_context;
   uint32 m_OperationMode;
 
   ProgramObject* m_boundProgram; ///< The current bound link program.

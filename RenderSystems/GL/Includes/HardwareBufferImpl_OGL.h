@@ -9,6 +9,8 @@
 namespace Nebulae
 {
 
+class GLContext;
+
 /** HardwareBufferImpl_OGL.
  */
 class HardwareBufferImpl_OGL : public HardwareBufferImpl
@@ -32,7 +34,7 @@ public:
 
   GLuint GetHandle() const { return m_iHandle; }
 
-  static void initiateFunctions();
+  static void initiateFunctions( const GLContext& context );
 };
 
 } // namespace Nebulae

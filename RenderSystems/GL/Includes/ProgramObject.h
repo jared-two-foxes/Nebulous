@@ -8,6 +8,8 @@
 namespace Nebulae
 {
 
+class GLContext;
+
 class HardwareShader;
 
 class ProgramObject
@@ -31,7 +33,7 @@ public:
 
   virtual bool Load();
   void UseProgram();
-  static void initiateFunctions();
+  static void initiateFunctions( const GLContext& context );
 };
 
 } // namespace Nebulae

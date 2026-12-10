@@ -7,6 +7,8 @@
 namespace Nebulae
 {
 
+class GLContext;
+
 class ProgramObject;
 
 class InputLayoutImpl_OGL : public InputLayoutImpl
@@ -17,7 +19,7 @@ public:
 
   virtual bool Load() override;
   void Bind( ProgramObject* programObject );
-  static void initiateFunctions();
+  static void initiateFunctions( const GLContext& context );
 };
 
 } // namespace Nebulae
