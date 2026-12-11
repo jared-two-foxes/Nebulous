@@ -21,3 +21,5 @@ This snapshot was traced from [master at `b755cf4531da`](https://github.com/jare
 SceneGraph owns and deletes nodes; nodes own their attached SceneObjects; nodes also link to their parent and children. RenderSlot values belong to SceneObject. The rendering model depicts the GL implementation as an inheritance relationship and the stream as a dependency. The package view shows compile-time dependencies; the GL plugin note describes dynamic loading.
 
 Maintain the StarUML project as curated architecture documentation. Update the relevant model element and diagram after a design change, retaining manual arrangement and annotations. Avoid regenerating the whole project from declarations.
+
+See the [Vulkan renderer baseline](vulkan-baseline.md) for the planned backend contract and verification gates.
