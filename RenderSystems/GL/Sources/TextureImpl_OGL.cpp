@@ -145,23 +145,14 @@ bool TextureImpl_OGL::LoadFromMemory( unsigned char* pImageData, uint8 srcDataTy
     break;
   }
 
-  glTexImage2D( GL_TEXTURE_2D, 0, srcStructure, iWidth, iHeight, 0, srcStructure, dataType, pImageData );
-  CheckForGLError();
+  // BGRA describes the source bytes, not the texture's internal format.
+  const GLint internalFormat = srcStructure == GL_BGRA ? GL_RGBA : static_cast<GLint>( srcStructure );
+  glTexImage2D( GL_TEXTURE_2D, 0, internalFormat, iWidth, iHeight, 0, srcStructure, dataType, pImageData );
 
-  GLenum huboError = glGetError();
-  if ( huboError == GL_INVALID_ENUM )
+  const GLenum error = glGetError();
+  if ( error != GL_NO_ERROR )
   {
-    NE_BREAKPOINT;
-    return false;
-  }
-  else if ( huboError == GL_INVALID_VALUE )
-  {
-    NE_BREAKPOINT;
-    return false;
-  }
-  else if ( huboError == GL_INVALID_OPERATION )
-  {
-    NE_BREAKPOINT;
+    NE_LOG_ERROR( "RenderSystem", "Texture upload failed with OpenGL error {}", error );
     return false;
   }
 
