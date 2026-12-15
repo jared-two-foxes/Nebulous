@@ -1,29 +1,13 @@
 
 #include "SpriteAtlasUtils.h"
 
-#include <Nebulae/Alpha/Alpha.h>
-#include <Nebulae/Alpha/InputLayout/InputLayout.h>
-#include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
-#include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
-#include <Nebulae/Alpha/Shaders/HardwareShader.h>
-#include <Nebulae/Alpha/Shaders/UniformDefinition.h>
-#include <Nebulae/Alpha/Shaders/UniformBinder.h>
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
-
-#include <Nebulae/Beta/Material/Material.h>
-#include <Nebulae/Beta/RenderQueue/UniformProvider.h>
-#include <Nebulae/Beta/Scene/Geometry.h>
 #include <Nebulae/Beta/Scene/SceneNode.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
 #include <Nebulae/Beta/SpriteAtlas/SpriteAtlas.h>
-#include <Nebulae/Beta/SpriteAtlas/SpriteAtlasManager.h>
-
 
 using namespace Nebulae;
-
-
-const float g_fBillboardVertices[] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
 
 
 SceneObject* SpriteAtlasUtils::AttachFrameToNode( std::weak_ptr<RenderSystem> renderer, Material* material,
@@ -53,13 +37,11 @@ void SpriteAtlasUtils::SetSpriteFrame( std::weak_ptr<RenderSystem> renderer, Mat
   NE_ASSERT( pObj, "" );
   NE_ASSERT( pSpriteAtlas, "" );
 
-  // Early out if there are any issues with the parameters.
-  if ( renderer.expired() || material == nullptr || pObj == nullptr || pSpriteAtlas == nullptr )
+  const auto renderDevicePtr = renderer.lock();
+  if ( !renderDevicePtr || material == nullptr || pObj == nullptr || pSpriteAtlas == nullptr )
   {
     return;
   }
-
-  std::shared_ptr<RenderSystem> renderDevicePtr = renderer.lock();
   //
   // Grab the specific frame that we are attempting to add to the scene.
   //
@@ -70,26 +52,9 @@ void SpriteAtlasUtils::SetSpriteFrame( std::weak_ptr<RenderSystem> renderer, Mat
     return;
   }
 
-  //
-  // Setup uniforms via keyed providers.
-  //
-  float width = static_cast<float>( subTexture->GetWidth() );
-  float height = static_cast<float>( subTexture->GetHeight() );
-  float minU = iFlags & SAF_FLIPX ? subTexture->GetTexCoords()[2] : subTexture->GetTexCoords()[0];
-  float minV = iFlags & SAF_FLIPY ? subTexture->GetTexCoords()[3] : subTexture->GetTexCoords()[1];
-  float maxU = iFlags & SAF_FLIPX ? subTexture->GetTexCoords()[0] : subTexture->GetTexCoords()[2];
-  float maxV = iFlags & SAF_FLIPY ? subTexture->GetTexCoords()[1] : subTexture->GetTexCoords()[3];
-  const Texture* texturePtr = subTexture->GetTexture();
+  SpriteDrawable::UpdateFrame( pObj->GetSpriteFrameState(), *subTexture, iFlags );
 
-  SpriteFrameState* state = &pObj->GetSpriteFrameState();
-  state->size = Vector2( width, height );
-  state->offset = Vector2( 0.0f, 0.0f );
-  state->minUv = Vector2( minU, minV );
-  state->maxUv = Vector2( maxU, maxV );
-  state->diffuseTexture = texturePtr;
-
-  // AddProvider registers on all existing slots.  Check wheth that
-  // object-wide registeration has already happened.
+  // AddProvider registers on all existing slots. Check whether this object already has the provider.
   bool spriteProviderRegistered = false;
   for ( std::size_t slotIndex = 0; slotIndex < pObj->GetSlotCount() && !spriteProviderRegistered; ++slotIndex )
   {
@@ -105,51 +70,7 @@ void SpriteAtlasUtils::SetSpriteFrame( std::weak_ptr<RenderSystem> renderer, Mat
 
   if ( !spriteProviderRegistered )
   {
-    if ( material->GetPassCount() > 0 && pObj->GetSlotCount() > 0 )
-    {
-      // Grab the vertex buffer.
-      HardwareBuffer* buffer = renderDevicePtr->FindBufferByName( "billboardVertexBuffer" );
-      if ( buffer == nullptr )
-      {
-        // Vertex buffer wasn't found, create it.
-        buffer = renderDevicePtr->CreateBuffer( "billboardVertexBuffer", HBU_STATIC_WRITE_ONLY, 12 * sizeof( float ),
-                                                HBB_VERTEX, (void*)&g_fBillboardVertices[0] );
-      }
-
-      // Create the vertex description.
-      VertexDeceleration* pVertexDecl = new VertexDeceleration( 2 );
-      pVertexDecl->AddElement( VET_FLOAT2, VES_POSITION, 0 );
-
-      // Create Geometry.
-      Geometry* pGeometry = new Geometry();
-      pGeometry->m_vertexBuffer = buffer;
-      pGeometry->m_vertexDeceleration = pVertexDecl;
-      pGeometry->m_vertexCount = 6;
-      // pGeometry->m_VertexSize       = 2*sizeof(float);
-      pGeometry->m_primitiveTopology = OT_TRIANGLES;
-
-      // Attempt to grab the input layout for this pass.
-      InputLayout* inputLayout =
-        renderDevicePtr->FindInputLayoutByUsage( pVertexDecl, material->GetPass( 0 )->GetVertexShader() );
-      if ( inputLayout == nullptr )
-      {
-        inputLayout = renderDevicePtr->CreateInputLayout( "", pVertexDecl, material->GetPass( 0 )->GetVertexShader() );
-      }
-
-      // Set pass data for object.
-      pObj->SetSlotGeometry( 0, pGeometry );
-      pObj->SetSlotInputLayout( 0, inputLayout );
-    }
-
-    pObj->AddProvider( "sprite_frame",
-                       [state]( UniformBinder& binder )
-                       {
-                         binder.Set( "size", state->size );
-                         binder.Set( "offset", state->offset );
-                         binder.Set( "min_uv", state->minUv );
-                         binder.Set( "max_uv", state->maxUv );
-                         binder.SetTexture( "diffuseTexture", state->diffuseTexture, 0 );
-                       } );
+    SpriteDrawable::Prepare( *renderDevicePtr, *material, *pObj );
   }
 }
 
