@@ -8,12 +8,27 @@
 #include <Nebulae/Beta/Scene/Geometry.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
 
+#include <memory>
+
 namespace Nebulae::SpriteDrawable
 {
 namespace
 {
 float billboardVertices[] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
+
+// Shared by every sprite. Input layouts keep a pointer to the declaration they were created from and
+// dereference it in FindInputLayoutByUsage, so it must outlive every renderer: it is never freed.
+VertexDeceleration* BillboardDeclaration()
+{
+  static VertexDeceleration* const declaration = []
+  {
+    auto* decl = new VertexDeceleration( 2 );
+    decl->AddElement( VET_FLOAT2, VES_POSITION, 0 );
+    return decl;
+  }();
+  return declaration;
 }
+} // namespace
 
 void Prepare( RenderSystem& renderer, Material& material, SceneObject& object )
 {
@@ -26,10 +41,9 @@ void Prepare( RenderSystem& renderer, Material& material, SceneObject& object )
                                       HBB_VERTEX, billboardVertices );
     }
 
-    auto* vertexDecl = new VertexDeceleration( 2 );
-    vertexDecl->AddElement( VET_FLOAT2, VES_POSITION, 0 );
+    auto* vertexDecl = BillboardDeclaration();
 
-    auto* geometry = new Geometry();
+    auto geometry = std::make_unique<Geometry>();
     geometry->m_vertexBuffer = buffer;
     geometry->m_vertexDeceleration = vertexDecl;
     geometry->m_vertexCount = 6;
@@ -41,7 +55,7 @@ void Prepare( RenderSystem& renderer, Material& material, SceneObject& object )
     {
       inputLayout = renderer.CreateInputLayout( "", vertexDecl, vertexShader );
     }
-    object.SetSlotGeometry( 0, geometry );
+    object.SetSlotGeometry( 0, std::move( geometry ) );
     object.SetSlotInputLayout( 0, inputLayout );
   }
 

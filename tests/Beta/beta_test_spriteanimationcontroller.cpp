@@ -381,4 +381,33 @@ TEST_F( SpriteAnimationControllerFixture, CrossAtlasFramesRebindTextureThroughTh
   EXPECT_EQ( texture, object->GetSpriteFrameState().diffuseTexture );
   ExpectFrameInStream( *geometry, layout, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
 }
+TEST_F( SpriteAnimationControllerFixture, ReplaysOwnTheirGeometryAndShareTheDeclarationAndLayout )
+{
+  SpriteAnimation first( "first", {} ), second( "second", {} );
+  AddFrame( first, "frame_a" );
+  AddFrame( second, "frame_b" );
+  auto* node = scene.GetRootSceneNode();
+  SpriteAnimationController controller( device, &material, node );
+
+  controller.Play( &first );
+  auto* object = node->FindSubObject( &material );
+  ASSERT_NE( nullptr, object );
+  const auto& firstSlot = object->GetSlot( 0 );
+  ASSERT_NE( nullptr, firstSlot.geometry );
+  EXPECT_EQ( firstSlot.geometry, firstSlot.ownedGeometry.get() ) << "The object must own its billboard geometry.";
+  const auto* declaration = firstSlot.geometry->m_vertexDeceleration;
+  const auto* layout = firstSlot.inputLayout;
+  ASSERT_NE( nullptr, declaration );
+  ASSERT_NE( nullptr, layout );
+
+  // Switching animation destroys the old object (and its geometry) and prepares a new one.
+  controller.Play( &second );
+  object = node->FindSubObject( &material );
+  ASSERT_NE( nullptr, object );
+  const auto& secondSlot = object->GetSlot( 0 );
+  ASSERT_NE( nullptr, secondSlot.geometry );
+  EXPECT_EQ( secondSlot.geometry, secondSlot.ownedGeometry.get() );
+  EXPECT_EQ( declaration, secondSlot.geometry->m_vertexDeceleration ) << "Sprites must share one declaration.";
+  EXPECT_EQ( layout, secondSlot.inputLayout ) << "Replays must reuse the cached input layout.";
+}
 } // namespace
