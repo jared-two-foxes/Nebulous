@@ -2,10 +2,12 @@
 #include <Nebulae/Beta/RenderQueue/DrawItemList.h>
 #include <Nebulae/Beta/RenderQueue/UniformProvider.h>
 #include <Nebulae/Beta/Scene/SceneNode.h>
+#include <Nebulae/Beta/Scene/Geometry.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
 
 #include <cstdlib>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -257,4 +259,33 @@ TEST( SceneObject, DoesNotExposeLegacyMaterialOrPassInitializationState )
   ASSERT_EQ( std::size_t( 1 ), object->GetSlotCount() );
   EXPECT_EQ( &material, object->GetSlot( 0 ).material );
   EXPECT_EQ( object, node.FindSubObject( &material ) );
+}
+
+TEST( SceneObject, SlotGeometryCanBeOwnedOrBorrowed )
+{
+  SceneNode node( nullptr );
+  Material material( "scene_material" );
+  SceneObject* object = node.CreateObject( &material );
+  ASSERT_NE( nullptr, object );
+  const RenderSlot& slot = object->GetSlot( 0 );
+
+  auto owned = std::make_unique<Geometry>();
+  Geometry* ownedPtr = owned.get();
+  object->SetSlotGeometry( 0, std::move( owned ) );
+  EXPECT_EQ( ownedPtr, slot.geometry );
+  EXPECT_EQ( ownedPtr, slot.ownedGeometry.get() );
+
+  // Re-borrowing the geometry the slot already owns keeps it alive.
+  object->SetSlotGeometry( 0, ownedPtr );
+  EXPECT_EQ( ownedPtr, slot.ownedGeometry.get() );
+
+  // Borrowing different geometry releases the owned copy; the caller keeps the borrowed one.
+  Geometry borrowed;
+  object->SetSlotGeometry( 0, &borrowed );
+  EXPECT_EQ( &borrowed, slot.geometry );
+  EXPECT_EQ( nullptr, slot.ownedGeometry );
+
+  // Out-of-range slots are ignored and any geometry handed over is released.
+  object->SetSlotGeometry( 5, std::make_unique<Geometry>() );
+  EXPECT_EQ( &borrowed, slot.geometry );
 }
