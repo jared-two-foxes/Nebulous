@@ -45,7 +45,7 @@ using testing::_;
 class AtlasTextureImpl : public TextureImpl
 {
 public:
-  AtlasTextureImpl() : TextureImpl( "atlas_texture" )
+  explicit AtlasTextureImpl( const char* name = "atlas_texture" ) : TextureImpl( name )
   {
     m_width = m_height = 64;
   }
@@ -110,8 +110,9 @@ protected:
   }
 
   void ExpectFrameInStream( const Geometry& geometry, const InputLayout* layout,
-                            Vector2 size, Vector2 minUv, Vector2 maxUv )
+                            Vector2 size, Vector2 minUv, Vector2 maxUv, const Texture* expectedTexture = nullptr )
   {
+    const Texture* sampledTexture = expectedTexture ? expectedTexture : texture;
     EXPECT_CALL( *device, ExecuteStream( _ ) )
       .WillOnce( [&]( const RenderStream& stream )
                  {
@@ -151,7 +152,7 @@ protected:
                        std::memcpy( &packet, data, sizeof( packet ) );
                        EXPECT_EQ( 4, packet.write.gpuLocation );
                        EXPECT_EQ( 0, packet.write.unit );
-                       EXPECT_EQ( texture, packet.write.tex );
+                       EXPECT_EQ( sampledTexture, packet.write.tex );
                        ++samplers;
                        break;
                      }
@@ -336,5 +337,48 @@ TEST_F( SpriteAnimationControllerFixture, UnresolvedFramesLeaveTheLastValidState
   EXPECT_EQ( valid.minUv, retained.minUv );
   EXPECT_EQ( valid.maxUv, retained.maxUv );
   EXPECT_EQ( valid.diffuseTexture, retained.diffuseTexture );
+}
+TEST_F( SpriteAnimationControllerFixture, CrossAtlasFramesRebindTextureThroughTheExistingProvider )
+{
+  Texture* altTexture = device->CreateTexture( "atlas_texture_alt", false );
+  ASSERT_NE( nullptr, altTexture );
+  altTexture->SetImpl( new AtlasTextureImpl( "atlas_texture_alt" ) );
+  SpriteAtlas altAtlas{ "test_atlas_alt", device };
+  std::unique_ptr<File> stream( files->Open( "disk", "spriteatlas_test_alt.json" ) );
+  ASSERT_NE( nullptr, stream );
+  ASSERT_TRUE( altAtlas.Load( stream.get() ) );
+  ASSERT_NE( nullptr, altAtlas.FindModuleSubTexture( "frame_c" ) );
+
+  SpriteAnimation animation( "cross_atlas", {} );
+  AddFrame( animation, "frame_a" );
+  SpriteAnimationFixtureAccess::AddFrame( animation, altAtlas, "frame_c" );
+  auto* node = scene.GetRootSceneNode();
+  SpriteAnimationController controller( device, &material, node );
+  controller.SetPlaybackSpeed( 0.25f );
+  controller.Play( &animation );
+
+  auto* object = node->FindSubObject( &material );
+  ASSERT_NE( nullptr, object );
+  const auto& slot = object->GetSlot( 0 );
+  const auto* geometry = slot.geometry;
+  const auto* layout = slot.inputLayout;
+  ASSERT_NE( nullptr, geometry );
+  ASSERT_EQ( 1u, slot.providers.size() );
+  EXPECT_EQ( texture, object->GetSpriteFrameState().diffuseTexture );
+
+  controller.Update( 0.375f );
+  ASSERT_EQ( animation.GetFrame( 1 ), controller.GetCurrentFrame() );
+  ASSERT_EQ( object, node->FindSubObject( &material ) );
+  EXPECT_EQ( geometry, slot.geometry );
+  EXPECT_EQ( layout, slot.inputLayout );
+  ASSERT_EQ( 1u, slot.providers.size() );
+  EXPECT_EQ( altTexture, object->GetSpriteFrameState().diffuseTexture );
+  ExpectFrameInStream( *geometry, layout, { 16, 16 }, { 0, 0.75f }, { 0.25f, 1 }, altTexture );
+
+  controller.Update( 0.25f ); // Wrap back to the first atlas.
+  ASSERT_EQ( animation.GetFrame( 0 ), controller.GetCurrentFrame() );
+  ASSERT_EQ( 1u, slot.providers.size() );
+  EXPECT_EQ( texture, object->GetSpriteFrameState().diffuseTexture );
+  ExpectFrameInStream( *geometry, layout, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
 }
 } // namespace
