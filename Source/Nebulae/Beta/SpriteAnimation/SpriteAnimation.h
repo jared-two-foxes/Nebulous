@@ -28,6 +28,9 @@ public:
   typedef std::shared_ptr<SpriteAtlasManager> AtlasManagerPtr;
 
 private:
+  // Controller tests supply frames without relying on animation asset parsing.
+  friend struct SpriteAnimationFixtureAccess;
+
   std::string m_name;
   AtlasManagerPtr m_atlasManager;              ///< The sprite atlas manager.
   std::vector<SpriteAnimationFrame*> m_Frames; ///< A sequence of 'frames'

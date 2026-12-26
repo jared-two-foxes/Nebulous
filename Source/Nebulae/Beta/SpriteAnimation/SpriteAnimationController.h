@@ -22,7 +22,7 @@ public:
   typedef std::shared_ptr<RenderSystem> RenderSystemPtr;
 
 private:
-  RenderSystemPtr m_renderDevice; ///< Weak reference to the render device that controls all renderer objects.
+  RenderSystemPtr m_renderDevice; ///< Render device retained for drawable setup in Play().
   SceneNode* m_pNode;             ///< Weak reference to the node that the animation is to be attached to.
   SceneObject* m_pObject;         ///< Weak reference to the SceneObject being used to display the animation frames.
   const SpriteAnimation* m_pCurrentAnimation; ///< Reference to the currently executing animation.
@@ -32,7 +32,7 @@ private:
   float m_fSecondsPerFrame;                   ///< Max time to display each frame for.
   std::function<void()>
     m_animationCompleteCallback; ///< Callback function to be invoked when the animation is complete.
-  Material* m_material;          ///< Material used to render the animation.
+  Material* m_material;          ///< Material used for drawable setup in Play().
 
 public:
   /** \name Structors */ ///@{

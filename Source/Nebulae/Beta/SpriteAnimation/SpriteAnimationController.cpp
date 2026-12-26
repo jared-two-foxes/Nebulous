@@ -3,13 +3,19 @@
 
 #include <Nebulae/Beta/Scene/SceneNode.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
-#include <Nebulae/Beta/Scene/SpriteAtlasUtils.h>
+#include <Nebulae/Beta/Scene/SpriteDrawable.h>
 #include <Nebulae/Beta/SpriteAnimation/SpriteAnimation.h>
 #include <Nebulae/Beta/SpriteAtlas/SpriteAtlas.h>
-#include <Nebulae/Beta/SpriteAtlas/SpriteAtlasManager.h>
 
 using namespace Nebulae;
 
+namespace
+{
+const SubTexture* ResolveFrame( const SpriteAnimationFrame* frame )
+{
+  return frame && frame->pSpriteAtlas ? frame->pSpriteAtlas->FindModuleSubTexture( frame->strFrameName ) : nullptr;
+}
+} // namespace
 
 SpriteAnimationController::SpriteAnimationController( RenderSystemPtr renderDevice, Material* material,
                                                       SceneNode* pNode )
@@ -30,54 +36,52 @@ SpriteAnimationController::~SpriteAnimationController() {}
 
 SpriteAnimationFrame* SpriteAnimationController::GetCurrentFrame() const
 {
-  return ( m_pCurrentAnimation ? m_pCurrentAnimation->GetFrame( m_iCurrentStep ) : nullptr );
+  return m_pCurrentAnimation && m_iCurrentStep < m_pCurrentAnimation->GetFrameCount()
+           ? m_pCurrentAnimation->GetFrame( m_iCurrentStep )
+           : nullptr;
 }
 
 void SpriteAnimationController::Update( float elapsed )
-///
-///	Updates the timer on the animations.  Once the required amount of time has been
-///	reached it will update m_pObject with the next frame in m_pAnimation.
-///
 {
-  // Sanity Check. If the SceneObject has been not been set up then early out.
-  if ( !m_pObject )
+  if ( !m_pObject || !m_pCurrentAnimation )
   {
     return;
   }
 
-  if ( m_pCurrentAnimation )
+  m_fCurrentElapsed += elapsed;
+  if ( m_fCurrentElapsed > m_fSecondsPerFrame )
   {
-    m_fCurrentElapsed += elapsed;
-
-    if ( m_fCurrentElapsed > m_fSecondsPerFrame )
+    m_fCurrentElapsed -= m_fSecondsPerFrame;
+    if ( ++m_iCurrentStep >= m_pCurrentAnimation->GetFrameCount() )
     {
-      m_fCurrentElapsed -= m_fSecondsPerFrame;
-
-      if ( ++m_iCurrentStep >= m_pCurrentAnimation->GetFrameCount() )
+      m_iCurrentStep = 0;
+      if ( m_animationCompleteCallback )
       {
-        m_iCurrentStep = 0;
+        m_animationCompleteCallback();
+      }
+    }
 
-        // Invoke Callback
-        if ( m_animationCompleteCallback )
+    // A completion callback can stop playback or replace the current animation.
+    if ( m_pObject )
+    {
+      if ( const auto* frame = ResolveFrame( GetCurrentFrame() ) )
+      {
+        auto& state = m_pObject->GetSpriteFrameState();
+        const bool firstValidFrame = state.diffuseTexture == nullptr;
+        SpriteDrawable::UpdateFrame( state, *frame, m_iDisplayFlags );
+        if ( firstValidFrame )
         {
-          m_animationCompleteCallback();
+          m_pObject->SetVisible( true );
         }
       }
-
-      // Grab the first frame of the animation.
-      SpriteAnimationFrame* pAnimationFrame = m_pCurrentAnimation->GetFrame( m_iCurrentStep );
-
-      // Attach the frame to this node.
-      SpriteAtlasUtils::SetSpriteFrame( m_renderDevice, m_material, m_pObject, pAnimationFrame->pSpriteAtlas,
-                                        pAnimationFrame->strFrameName, m_iDisplayFlags );
     }
   }
 }
 
 void SpriteAnimationController::Stop()
 {
-  // Clear the animation node if there is currently an animation associated with it.
-  if ( m_pCurrentAnimation )
+  // Preserve the existing cleanup for a drawable this controller attached.
+  if ( m_pObject )
   {
     m_pNode->Clear();
     m_pObject = nullptr;
@@ -93,7 +97,8 @@ void SpriteAnimationController::Play( const SpriteAnimation* pAnimation, int iDi
 {
   NE_ASSERT( pAnimation, "Attempting to play a NULL animation." );
 
-  if ( pAnimation == m_pCurrentAnimation )
+  if ( !pAnimation || pAnimation == m_pCurrentAnimation || pAnimation->GetFrameCount() == 0 ||
+       !m_renderDevice || !m_material || !m_pNode )
   {
     return;
   }
@@ -106,14 +111,17 @@ void SpriteAnimationController::Play( const SpriteAnimation* pAnimation, int iDi
   m_pCurrentAnimation = pAnimation;
   m_iDisplayFlags = iDisplayFlags;
 
-  if ( m_pCurrentAnimation != nullptr )
+  m_pObject = m_pNode->CreateObject( m_material );
+  if ( const auto* frame = ResolveFrame( GetCurrentFrame() ) )
   {
-    SpriteAnimationFrame* animationFrame = m_pCurrentAnimation->GetFrame( m_iCurrentStep );
-    SpriteAtlas* atlas = animationFrame->pSpriteAtlas;
-
-    m_pObject = SpriteAtlasUtils::AttachFrameToNode( m_renderDevice, m_material, m_pNode, atlas,
-                                                     animationFrame->strFrameName, m_iDisplayFlags );
+    SpriteDrawable::UpdateFrame( m_pObject->GetSpriteFrameState(), *frame, m_iDisplayFlags );
   }
+  else
+  {
+    // Keep an unresolved first frame out of the stream until a later frame resolves.
+    m_pObject->SetVisible( false );
+  }
+  SpriteDrawable::Prepare( *m_renderDevice, *m_material, *m_pObject );
 }
 
 void SpriteAnimationController::SetCompleteCallback( std::function<void()>& animationCompleteCallback,

@@ -2,6 +2,7 @@
 #define NEBULAE_BETA_SCENE_SPRITEATLASUTILS_H_
 
 #include <Nebulae/Common/Common.h>
+#include <Nebulae/Beta/Scene/SpriteDrawable.h>
 
 namespace Nebulae
 {
@@ -15,13 +16,6 @@ struct SpriteAtlasModule;
 class SubTexture;
 class Texture;
 
-
-enum SpriteAtlasFlags
-{
-  SAF_NONE = 0,
-  SAF_FLIPX = 1,
-  SAF_FLIPY = 2
-};
 
 struct SpriteAtlasUtils
 {

@@ -103,11 +103,11 @@ void SceneObject::EmitDrawItems( DrawItemList& items, int layer, int depth )
 }
 
 
-void SceneObject::SetSlotGeometry( std::size_t slotIndex, Geometry* geometry )
+void SceneObject::SetSlotGeometry( std::size_t slotIndex, std::unique_ptr<Geometry> geometry )
 {
   if ( slotIndex < m_slots.size() )
   {
-    m_slots[slotIndex].geometry = geometry;
+    m_slots[slotIndex].geometry = std::move( geometry );
   }
 }
 

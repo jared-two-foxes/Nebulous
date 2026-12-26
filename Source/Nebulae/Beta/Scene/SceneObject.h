@@ -5,6 +5,9 @@
 #include <Nebulae/Beta/RenderQueue/UniformProvider.h>
 #include <Nebulae/Beta/RenderQueue/DrawItemList.h>
 #include <Nebulae/Beta/RenderQueue/SortKey.h>
+#include <Nebulae/Beta/Scene/Geometry.h>
+
+#include <memory>
 
 namespace Nebulae
 {
@@ -12,7 +15,6 @@ namespace Nebulae
 // Forward Deceleration
 class Camera;
 class Material;
-class Geometry;
 class InputLayout;
 class RenderSystem;
 class SceneNode;
@@ -30,7 +32,7 @@ struct SpriteFrameState
 struct RenderSlot
 {
   const Material* material = nullptr;
-  Geometry* geometry = nullptr;
+  std::unique_ptr<Geometry> geometry;
   InputLayout* inputLayout = nullptr;
   std::vector<std::pair<std::string, UniformProvider>> providers;
 };
@@ -75,7 +77,7 @@ public:
   SpriteFrameState& GetSpriteFrameState();
   void SetVisible( bool bVisible );
   void AddProvider( const std::string& key, UniformProvider provider );
-  void SetSlotGeometry( std::size_t slotIndex, Geometry* geometry );
+  void SetSlotGeometry( std::size_t slotIndex, std::unique_ptr<Geometry> geometry ); ///< The slot takes ownership.
   void SetSlotInputLayout( std::size_t slotIndex, InputLayout* inputLayout );
   void EmitDrawItems( DrawItemList& items, int layer, int depth );
 
