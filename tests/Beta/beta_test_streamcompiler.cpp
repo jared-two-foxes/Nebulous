@@ -28,7 +28,7 @@ struct Drawable
 
   void Attach( SceneObject& object, std::size_t slot = 0 )
   {
-    object.SetSlotGeometry( slot, &geometry );
+    object.SetSlotGeometry( slot, std::make_unique<Geometry>( geometry ) );
     object.SetSlotInputLayout( slot, &layout );
   }
 };
@@ -249,7 +249,7 @@ TEST( StreamCompiler, SkipsSlotsWithoutDrawableGeometry )
   EXPECT_EQ( 0u, stream.Size() );
 
   Drawable drawable;
-  object.SetSlotGeometry( 0, &drawable.geometry );
+  object.SetSlotGeometry( 0, std::make_unique<Geometry>( drawable.geometry ) );
   compiler.Compile( items, nullptr, stream );
   EXPECT_EQ( 0u, stream.Size() ); // A vertex buffer without an input layout is still unsafe.
 }

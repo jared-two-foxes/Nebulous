@@ -212,9 +212,9 @@ TEST_F( SpriteAnimationControllerFixture, AdvancesInPlaceAndRendersThroughSceneG
   ASSERT_NE( nullptr, object );
   ASSERT_EQ( 1u, object->GetSlotCount() );
   const auto& slot = object->GetSlot( 0 );
-  ASSERT_NE( nullptr, slot.geometry );
+  ASSERT_NE( nullptr, slot.geometry.get() );
   ASSERT_NE( nullptr, slot.inputLayout );
-  const auto* geometry = slot.geometry;
+  const auto* geometry = slot.geometry.get();
   const auto* layout = slot.inputLayout;
   ASSERT_EQ( 1u, slot.providers.size() );
   ASSERT_EQ( "sprite_frame", slot.providers.front().first );
@@ -237,7 +237,7 @@ TEST_F( SpriteAnimationControllerFixture, AdvancesInPlaceAndRendersThroughSceneG
     EXPECT_EQ( animation.GetFrame( wrapped ? 0 : 1 ), controller.GetCurrentFrame() );
     EXPECT_EQ( ( i + 1 ) / 2, completions );
     ASSERT_EQ( object, node->FindSubObject( &material ) );
-    EXPECT_EQ( geometry, slot.geometry );
+    EXPECT_EQ( geometry, slot.geometry.get() );
     EXPECT_EQ( layout, slot.inputLayout );
     ASSERT_EQ( 1u, slot.providers.size() );
     EXPECT_EQ( "sprite_frame", slot.providers.front().first );
@@ -360,7 +360,7 @@ TEST_F( SpriteAnimationControllerFixture, CrossAtlasFramesRebindTextureThroughTh
   auto* object = node->FindSubObject( &material );
   ASSERT_NE( nullptr, object );
   const auto& slot = object->GetSlot( 0 );
-  const auto* geometry = slot.geometry;
+  const auto* geometry = slot.geometry.get();
   const auto* layout = slot.inputLayout;
   ASSERT_NE( nullptr, geometry );
   ASSERT_EQ( 1u, slot.providers.size() );
@@ -369,7 +369,7 @@ TEST_F( SpriteAnimationControllerFixture, CrossAtlasFramesRebindTextureThroughTh
   controller.Update( 0.375f );
   ASSERT_EQ( animation.GetFrame( 1 ), controller.GetCurrentFrame() );
   ASSERT_EQ( object, node->FindSubObject( &material ) );
-  EXPECT_EQ( geometry, slot.geometry );
+  EXPECT_EQ( geometry, slot.geometry.get() );
   EXPECT_EQ( layout, slot.inputLayout );
   ASSERT_EQ( 1u, slot.providers.size() );
   EXPECT_EQ( altTexture, object->GetSpriteFrameState().diffuseTexture );
@@ -393,8 +393,7 @@ TEST_F( SpriteAnimationControllerFixture, ReplaysOwnTheirGeometryAndShareTheDecl
   auto* object = node->FindSubObject( &material );
   ASSERT_NE( nullptr, object );
   const auto& firstSlot = object->GetSlot( 0 );
-  ASSERT_NE( nullptr, firstSlot.geometry );
-  EXPECT_EQ( firstSlot.geometry, firstSlot.ownedGeometry.get() ) << "The object must own its billboard geometry.";
+  ASSERT_NE( nullptr, firstSlot.geometry.get() );
   const auto* declaration = firstSlot.geometry->m_vertexDeceleration;
   const auto* layout = firstSlot.inputLayout;
   ASSERT_NE( nullptr, declaration );
@@ -405,8 +404,7 @@ TEST_F( SpriteAnimationControllerFixture, ReplaysOwnTheirGeometryAndShareTheDecl
   object = node->FindSubObject( &material );
   ASSERT_NE( nullptr, object );
   const auto& secondSlot = object->GetSlot( 0 );
-  ASSERT_NE( nullptr, secondSlot.geometry );
-  EXPECT_EQ( secondSlot.geometry, secondSlot.ownedGeometry.get() );
+  ASSERT_NE( nullptr, secondSlot.geometry.get() );
   EXPECT_EQ( declaration, secondSlot.geometry->m_vertexDeceleration ) << "Sprites must share one declaration.";
   EXPECT_EQ( layout, secondSlot.inputLayout ) << "Replays must reuse the cached input layout.";
 }

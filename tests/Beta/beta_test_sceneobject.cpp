@@ -261,7 +261,7 @@ TEST( SceneObject, DoesNotExposeLegacyMaterialOrPassInitializationState )
   EXPECT_EQ( object, node.FindSubObject( &material ) );
 }
 
-TEST( SceneObject, SlotGeometryCanBeOwnedOrBorrowed )
+TEST( SceneObject, SlotOwnsAndReplacesGeometry )
 {
   SceneNode node( nullptr );
   Material material( "scene_material" );
@@ -272,20 +272,16 @@ TEST( SceneObject, SlotGeometryCanBeOwnedOrBorrowed )
   auto owned = std::make_unique<Geometry>();
   Geometry* ownedPtr = owned.get();
   object->SetSlotGeometry( 0, std::move( owned ) );
-  EXPECT_EQ( ownedPtr, slot.geometry );
-  EXPECT_EQ( ownedPtr, slot.ownedGeometry.get() );
+  EXPECT_EQ( ownedPtr, slot.geometry.get() );
 
-  // Re-borrowing the geometry the slot already owns keeps it alive.
-  object->SetSlotGeometry( 0, ownedPtr );
-  EXPECT_EQ( ownedPtr, slot.ownedGeometry.get() );
+  auto replacement = std::make_unique<Geometry>();
+  auto* replacementPtr = replacement.get();
+  object->SetSlotGeometry( 0, std::move( replacement ) );
+  EXPECT_EQ( replacementPtr, slot.geometry.get() );
 
-  // Borrowing different geometry releases the owned copy; the caller keeps the borrowed one.
-  Geometry borrowed;
-  object->SetSlotGeometry( 0, &borrowed );
-  EXPECT_EQ( &borrowed, slot.geometry );
-  EXPECT_EQ( nullptr, slot.ownedGeometry );
-
-  // Out-of-range slots are ignored and any geometry handed over is released.
   object->SetSlotGeometry( 5, std::make_unique<Geometry>() );
-  EXPECT_EQ( &borrowed, slot.geometry );
+  EXPECT_EQ( replacementPtr, slot.geometry.get() );
+
+  object->SetSlotGeometry( 0, nullptr );
+  EXPECT_EQ( nullptr, slot.geometry );
 }

@@ -95,7 +95,7 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
   ASSERT_EQ( std::size_t( 1 ), object.GetSlot( 0 ).providers.size() );
   ASSERT_EQ( "sprite_frame", object.GetSlot( 0 ).providers.front().first );
 
-  const Geometry* firstGeometry = object.GetSlot( 0 ).geometry;
+  const Geometry* firstGeometry = object.GetSlot( 0 ).geometry.get();
   const InputLayout* firstInputLayout = object.GetSlot( 0 ).inputLayout;
 
   ASSERT_NE( nullptr, firstGeometry );
@@ -120,8 +120,8 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
 
   ASSERT_EQ( std::size_t( 1 ), object.GetSlot( 0 ).providers.size() );
   EXPECT_EQ( "sprite_frame", object.GetSlot( 0 ).providers.front().first );
-  ASSERT_NE( nullptr, object.GetSlot( 0 ).geometry );
-  EXPECT_EQ( firstGeometry, object.GetSlot( 0 ).geometry ) << "Frame updates must reuse the existing geometry.";
+  ASSERT_NE( nullptr, object.GetSlot( 0 ).geometry.get() );
+  EXPECT_EQ( firstGeometry, object.GetSlot( 0 ).geometry.get() ) << "Frame updates must reuse the existing geometry.";
   EXPECT_EQ( firstVertexDecl, object.GetSlot( 0 ).geometry->m_vertexDeceleration )
     << "Frame updates must reuse the existing vertex declaration.";
   EXPECT_EQ( firstInputLayout, object.GetSlot( 0 ).inputLayout )
@@ -242,7 +242,7 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
     EXPECT_FLOAT_EQ( testCase.maxV, actualMax.y );
 
     ASSERT_EQ( std::size_t( 1 ), object.GetSlot( 0 ).providers.size() );
-    EXPECT_EQ( firstGeometry, object.GetSlot( 0 ).geometry );
+    EXPECT_EQ( firstGeometry, object.GetSlot( 0 ).geometry.get() );
     EXPECT_EQ( firstInputLayout, object.GetSlot( 0 ).inputLayout );
   }
 }

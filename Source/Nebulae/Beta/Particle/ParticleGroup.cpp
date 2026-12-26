@@ -149,14 +149,6 @@ bool ParticleGroup::Load( File& is )
   m_template_life.SetConstant( json_cast_with_default<Real>( root["life"], 1.0f ) );
   m_template_scale.SetConstant( json_cast_with_default<Real>( root["scale"], 1.0f ) );
 
-  //
-  // Setup the shared geometry descriptor and pre-allocate the render pool.
-  //
-  m_geometry.m_vertexBuffer = m_pVertexBuffer;
-  m_geometry.m_vertexDeceleration = m_pVertexDecl.get();
-  m_geometry.m_vertexCount = 6;
-  m_geometry.m_primitiveTopology = OT_TRIANGLES;
-
   InitRenderPool();
 
   return true;
@@ -172,7 +164,12 @@ void ParticleGroup::InitRenderPool()
   {
     auto obj = std::make_unique<SceneObject>( nullptr );
     std::size_t slotIndex = obj->AddSlot( m_pMaterial );
-    obj->SetSlotGeometry( slotIndex, &m_geometry );
+    auto geometry = std::make_unique<Geometry>();
+    geometry->m_vertexBuffer = m_pVertexBuffer;
+    geometry->m_vertexDeceleration = m_pVertexDecl.get();
+    geometry->m_vertexCount = 6;
+    geometry->m_primitiveTopology = OT_TRIANGLES;
+    obj->SetSlotGeometry( slotIndex, std::move( geometry ) );
     obj->SetSlotInputLayout( slotIndex, m_pInputLayout );
 
     // Capture stable pointers: m_particleWorlds[i] and m_pTexture never move after InitRenderPool.

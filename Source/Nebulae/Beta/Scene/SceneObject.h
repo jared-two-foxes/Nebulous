@@ -32,8 +32,7 @@ struct SpriteFrameState
 struct RenderSlot
 {
   const Material* material = nullptr;
-  Geometry* geometry = nullptr;
-  std::unique_ptr<Geometry> ownedGeometry; ///< Set when the slot owns `geometry`; null when it is borrowed.
+  std::unique_ptr<Geometry> geometry;
   InputLayout* inputLayout = nullptr;
   std::vector<std::pair<std::string, UniformProvider>> providers;
 };
@@ -78,7 +77,6 @@ public:
   SpriteFrameState& GetSpriteFrameState();
   void SetVisible( bool bVisible );
   void AddProvider( const std::string& key, UniformProvider provider );
-  void SetSlotGeometry( std::size_t slotIndex, Geometry* geometry ); ///< Borrows; the caller keeps ownership.
   void SetSlotGeometry( std::size_t slotIndex, std::unique_ptr<Geometry> geometry ); ///< The slot takes ownership.
   void SetSlotInputLayout( std::size_t slotIndex, InputLayout* inputLayout );
   void EmitDrawItems( DrawItemList& items, int layer, int depth );
