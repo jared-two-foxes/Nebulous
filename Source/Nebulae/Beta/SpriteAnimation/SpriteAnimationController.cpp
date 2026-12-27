@@ -66,10 +66,7 @@ void SpriteAnimationController::Update( float elapsed )
     {
       if ( const auto* frame = ResolveFrame( GetCurrentFrame() ) )
       {
-        auto& state = m_pObject->GetSpriteFrameState();
-        const bool firstValidFrame = state.diffuseTexture == nullptr;
-        SpriteDrawable::UpdateFrame( state, *frame, m_iDisplayFlags );
-        if ( firstValidFrame )
+        if ( SpriteDrawable::UpdateFrame( *m_frameState, *frame, m_iDisplayFlags ) )
         {
           m_pObject->SetVisible( true );
         }
@@ -85,6 +82,7 @@ void SpriteAnimationController::Stop()
   {
     m_pNode->Clear();
     m_pObject = nullptr;
+    m_frameState.reset();
   }
 
   m_pCurrentAnimation = nullptr;
@@ -112,16 +110,16 @@ void SpriteAnimationController::Play( const SpriteAnimation* pAnimation, int iDi
   m_iDisplayFlags = iDisplayFlags;
 
   m_pObject = m_pNode->CreateObject( m_material );
+  m_frameState = SpriteDrawable::Prepare( *m_renderDevice, *m_material, *m_pObject );
   if ( const auto* frame = ResolveFrame( GetCurrentFrame() ) )
   {
-    SpriteDrawable::UpdateFrame( m_pObject->GetSpriteFrameState(), *frame, m_iDisplayFlags );
+    SpriteDrawable::UpdateFrame( *m_frameState, *frame, m_iDisplayFlags );
   }
   else
   {
     // Keep an unresolved first frame out of the stream until a later frame resolves.
     m_pObject->SetVisible( false );
   }
-  SpriteDrawable::Prepare( *m_renderDevice, *m_material, *m_pObject );
 }
 
 void SpriteAnimationController::SetCompleteCallback( std::function<void()>& animationCompleteCallback,

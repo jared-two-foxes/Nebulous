@@ -1,6 +1,8 @@
 #ifndef NEBULAE_BETA_SCENE_SPRITEDRAWABLE_H_
 #define NEBULAE_BETA_SCENE_SPRITEDRAWABLE_H_
 
+#include <memory>
+
 namespace Nebulae
 {
 
@@ -8,7 +10,6 @@ class Material;
 class RenderSystem;
 class SceneObject;
 class SubTexture;
-struct SpriteFrameState;
 
 enum SpriteAtlasFlags
 {
@@ -19,11 +20,13 @@ enum SpriteAtlasFlags
 
 namespace SpriteDrawable
 {
-// One-time world-space billboard setup. The provider reads state owned by object.
-void Prepare( RenderSystem& renderer, Material& material, SceneObject& object );
+struct FrameState;
 
-// Change what the existing provider will bind, without touching render slots or resources.
-void UpdateFrame( SpriteFrameState& state, const SubTexture& frame, int flags );
+// Copies of the slot provider and the animation controller share this opaque handle.
+std::shared_ptr<FrameState> Prepare( RenderSystem& renderer, Material& material, SceneObject& object );
+
+// Returns true when the first valid frame becomes available.
+bool UpdateFrame( FrameState& state, const SubTexture& frame, int flags );
 } // namespace SpriteDrawable
 
 } // namespace Nebulae

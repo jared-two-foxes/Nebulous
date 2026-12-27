@@ -1,4 +1,6 @@
+#include <Nebulae/Alpha/InputLayout/InputLayout.h>
 #include <Nebulae/Alpha/InputLayout/InputLayoutImpl.h>
+#include <Nebulae/Beta/Scene/SpriteAtlasUtils.h>
 #include <Nebulae/Alpha/RenderStream/RenderStream.h>
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
@@ -194,6 +196,98 @@ protected:
   }
 };
 
+void ExpectBindings( const UniformProvider& provider, Vector2 size, Vector2 minUv, Vector2 maxUv,
+                     const Texture* texture )
+{
+  UniformBinder binder;
+  provider( binder );
+  ASSERT_EQ( 4u, binder.GetBindings().size() );
+  const auto expectVector = [&]( const char* name, Vector2 expected )
+  {
+    for ( const auto& binding : binder.GetBindings() )
+    {
+      if ( binding.name == name )
+      {
+        ASSERT_EQ( UT_FLOAT2, binding.type );
+        ASSERT_EQ( sizeof( Vector2 ), binding.payload.size() );
+        Vector2 actual;
+        std::memcpy( &actual, binding.payload.data(), sizeof( actual ) );
+        EXPECT_EQ( expected, actual );
+        return;
+      }
+    }
+    ADD_FAILURE() << "Missing uniform " << name;
+  };
+  expectVector( "size", size );
+  expectVector( "offset", { 0, 0 } );
+  expectVector( "min_uv", minUv );
+  expectVector( "max_uv", maxUv );
+  ASSERT_EQ( 1u, binder.GetSamplerBindings().size() );
+  const auto& sampler = binder.GetSamplerBindings().front();
+  EXPECT_EQ( "diffuseTexture", sampler.name );
+  EXPECT_EQ( 0, sampler.unit );
+  EXPECT_EQ( texture, sampler.tex );
+}
+
+TEST_F( SpriteAnimationControllerFixture, SpriteDrawableIsolatesExistingAndNewMaterialSlots )
+{
+  Material unrelated( "mesh" ), second( "second" );
+  second.CreatePass()->SetVertexShader( &vertexShader );
+  InputLayout meshLayout( "mesh_layout", device.get() );
+  for ( bool existing : { false, true } )
+  {
+    SCOPED_TRACE( existing );
+    SceneObject object( scene.GetRootSceneNode() );
+    object.AddSlot( &unrelated );
+    object.SetSlotGeometry( 0, std::make_unique<Geometry>() );
+    const auto* mesh = object.GetSlot( 0 ).geometry.get();
+    object.SetSlotInputLayout( 0, &meshLayout );
+    int calls = 0;
+    object.AddProvider( "mesh", [&]( UniformBinder& ) { ++calls; } );
+    if ( existing )
+    {
+      object.AddSlot( &material );
+    }
+
+    auto state = SpriteDrawable::Prepare( *device, material, object );
+    SpriteDrawable::UpdateFrame( *state, *atlas.FindModuleSubTexture( "frame_a" ), SAF_NONE );
+    ASSERT_EQ( 2u, object.GetSlotCount() );
+    ASSERT_EQ( &material, object.GetSlot( 1 ).material );
+    const auto* geometry = object.GetSlot( 1 ).geometry.get();
+    const auto* layout = object.GetSlot( 1 ).inputLayout;
+    ASSERT_NE( nullptr, geometry );
+    ASSERT_NE( nullptr, layout );
+    ASSERT_EQ( 1u, object.GetSlot( 1 ).providers.size() );
+    const auto original = object.GetSlot( 1 ).providers.front().second;
+    ExpectBindings( original, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
+
+    SpriteAtlasUtils::SetSpriteFrame( device, &second, &object, &atlas, "frame_a", SAF_NONE );
+    for ( int i = 0; i < 8; ++i )
+    {
+      SpriteAtlasUtils::SetSpriteFrame( device, &material, &object, &atlas, i % 2 ? "frame_b" : "frame_a",
+                                        SAF_FLIPX | SAF_FLIPY );
+    }
+    ASSERT_EQ( 3u, object.GetSlotCount() );
+    const auto& sprite = object.GetSlot( 1 );
+    EXPECT_EQ( geometry, sprite.geometry.get() );
+    EXPECT_EQ( layout, sprite.inputLayout );
+    ASSERT_EQ( 1u, sprite.providers.size() );
+    EXPECT_EQ( "sprite_frame", sprite.providers.front().first );
+    ExpectBindings( original, { 48, 48 }, { 1, 0.75f }, { 0.25f, 0 }, texture );
+    ASSERT_EQ( 1u, object.GetSlot( 2 ).providers.size() );
+    ExpectBindings( object.GetSlot( 2 ).providers.front().second, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
+
+    const auto& first = object.GetSlot( 0 );
+    EXPECT_EQ( mesh, first.geometry.get() );
+    EXPECT_EQ( &meshLayout, first.inputLayout );
+    ASSERT_EQ( 1u, first.providers.size() );
+    EXPECT_EQ( "mesh", first.providers.front().first );
+    UniformBinder binder;
+    first.providers.front().second( binder );
+    EXPECT_EQ( 1, calls );
+  }
+}
+
 TEST_F( SpriteAnimationControllerFixture, AdvancesInPlaceAndRendersThroughSceneGraph )
 {
   SpriteAnimation animation( "loop", {} );
@@ -281,8 +375,9 @@ TEST_F( SpriteAnimationControllerFixture, StopsReplaysAndSwitchesAnimation )
   ASSERT_EQ( second.GetFrame( 0 ), controller.GetCurrentFrame() );
   auto* object = node->FindSubObject( &material );
   ASSERT_NE( nullptr, object );
-  EXPECT_FLOAT_EQ( 48.0f, object->GetSpriteFrameState().size.x );
-  EXPECT_FLOAT_EQ( 0.25f, object->GetSpriteFrameState().minUv.x );
+  ASSERT_EQ( 1u, object->GetSlot( 0 ).providers.size() );
+  const auto provider = object->GetSlot( 0 ).providers.front().second;
+  ExpectBindings( provider, { 48, 48 }, { 0.25f, 0 }, { 1, 0.75f }, texture );
 }
 
 TEST_F( SpriteAnimationControllerFixture, RejectingEmptyAnimationDoesNotClearTheNode )
@@ -326,17 +421,13 @@ TEST_F( SpriteAnimationControllerFixture, UnresolvedFramesLeaveTheLastValidState
   EXPECT_FALSE( object->IsVisible() );
   controller.Update( 0.375f );
   EXPECT_TRUE( object->IsVisible() );
-  const auto valid = object->GetSpriteFrameState();
-  ASSERT_EQ( texture, valid.diffuseTexture );
+  ASSERT_EQ( 1u, object->GetSlot( 0 ).providers.size() );
+  const auto provider = object->GetSlot( 0 ).providers.front().second;
+  ExpectBindings( provider, { 48, 48 }, { 0.25f, 0 }, { 1, 0.75f }, texture );
   controller.Update( 0.25f );
   EXPECT_EQ( animation.GetFrame( 0 ), controller.GetCurrentFrame() );
   EXPECT_TRUE( object->IsVisible() );
-  const auto& retained = object->GetSpriteFrameState();
-  EXPECT_EQ( valid.size, retained.size );
-  EXPECT_EQ( valid.offset, retained.offset );
-  EXPECT_EQ( valid.minUv, retained.minUv );
-  EXPECT_EQ( valid.maxUv, retained.maxUv );
-  EXPECT_EQ( valid.diffuseTexture, retained.diffuseTexture );
+  ExpectBindings( provider, { 48, 48 }, { 0.25f, 0 }, { 1, 0.75f }, texture );
 }
 TEST_F( SpriteAnimationControllerFixture, CrossAtlasFramesRebindTextureThroughTheExistingProvider )
 {
@@ -364,7 +455,8 @@ TEST_F( SpriteAnimationControllerFixture, CrossAtlasFramesRebindTextureThroughTh
   const auto* layout = slot.inputLayout;
   ASSERT_NE( nullptr, geometry );
   ASSERT_EQ( 1u, slot.providers.size() );
-  EXPECT_EQ( texture, object->GetSpriteFrameState().diffuseTexture );
+  const auto original = slot.providers.front().second;
+  ExpectBindings( original, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
 
   controller.Update( 0.375f );
   ASSERT_EQ( animation.GetFrame( 1 ), controller.GetCurrentFrame() );
@@ -372,13 +464,13 @@ TEST_F( SpriteAnimationControllerFixture, CrossAtlasFramesRebindTextureThroughTh
   EXPECT_EQ( geometry, slot.geometry.get() );
   EXPECT_EQ( layout, slot.inputLayout );
   ASSERT_EQ( 1u, slot.providers.size() );
-  EXPECT_EQ( altTexture, object->GetSpriteFrameState().diffuseTexture );
+  ExpectBindings( original, { 16, 16 }, { 0, 0.75f }, { 0.25f, 1 }, altTexture );
   ExpectFrameInStream( *geometry, layout, { 16, 16 }, { 0, 0.75f }, { 0.25f, 1 }, altTexture );
 
   controller.Update( 0.25f ); // Wrap back to the first atlas.
   ASSERT_EQ( animation.GetFrame( 0 ), controller.GetCurrentFrame() );
   ASSERT_EQ( 1u, slot.providers.size() );
-  EXPECT_EQ( texture, object->GetSpriteFrameState().diffuseTexture );
+  ExpectBindings( original, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
   ExpectFrameInStream( *geometry, layout, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
 }
 TEST_F( SpriteAnimationControllerFixture, ReplaysOwnTheirGeometryAndShareTheDeclarationAndLayout )
