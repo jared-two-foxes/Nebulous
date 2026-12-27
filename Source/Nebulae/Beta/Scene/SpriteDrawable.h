@@ -22,7 +22,8 @@ namespace SpriteDrawable
 {
 struct FrameState;
 
-// Copies of the slot provider and the animation controller share this opaque handle.
+// Retain this handle for animation or before decorating the sprite_frame callback.
+// Prepare reuses the registered FrameProvider. Replacing that key removes its association.
 std::shared_ptr<FrameState> Prepare( RenderSystem& renderer, Material& material, SceneObject& object );
 
 // Returns true when the first valid frame becomes available.

@@ -3,6 +3,7 @@
 #include <Nebulae/Beta/Scene/SceneObject.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
 #include <Nebulae/Beta/Scene/SceneNode.h>
+#include <Nebulae/Beta/Scene/SceneGraph.h>
 #include <Nebulae/Alpha/Buffer/HardwareBuffer.h>
 #include <Nebulae/Alpha/InputLayout/InputLayout.h>
 
@@ -103,7 +104,7 @@ TEST( StreamCompiler, EmitsCompleteStateForEveryDraw )
   EXPECT_EQ( 2u, CountPackets( stream, PT_SetRenderState ) );
 }
 
-TEST( StreamCompiler, ResolvesProvidersForEveryDraw )
+TEST( StreamCompiler, ResolvesProvidersAtSubmission )
 {
   Material material( "dynamic" );
   material.CreatePass()->SetUniformSchema( Schema() );
@@ -115,7 +116,8 @@ TEST( StreamCompiler, ResolvesProvidersForEveryDraw )
   object.AddProvider( "value", [&invocation]( UniformBinder& b ) { b.Set( "value", static_cast<float>( ++invocation ) ); } );
   DrawItemList items;
   object.EmitDrawItems( items, 0, 0 );
-  items.Add( items[0] );
+  object.EmitDrawItems( items, 0, 0 );
+  EXPECT_EQ( 2, invocation );
 
   RenderStream stream;
   StreamCompiler compiler;
@@ -194,8 +196,7 @@ TEST( StreamCompiler, ObjectScopeOverridesNodeWorld )
   DrawItemList items;
   Matrix4 nodeWorld;
   nodeWorld.SetIdentity();
-  items.RecordNodeWorld( &node, nodeWorld );
-  object.EmitDrawItems( items, 0, 0 );
+  object.EmitDrawItems( items, 0, 0, &nodeWorld );
   RenderStream stream;
   StreamCompiler compiler;
   compiler.Compile( items, nullptr, stream );
@@ -230,8 +231,8 @@ TEST( SceneTraversal, HiddenParentAndObjectAreCulled )
   EXPECT_EQ( 0u, items.Size() );
   node.SetVisible( true );
   node.TraverseNode( items );
-  EXPECT_EQ( 1u, items.Size() );
-  EXPECT_NE( nullptr, items.GetNodeWorld( &node ) );
+  ASSERT_EQ( 1u, items.Size() );
+  EXPECT_TRUE( items[0].world.has_value() );
 }
 
 TEST( StreamCompiler, SkipsSlotsWithoutDrawableGeometry )
@@ -250,6 +251,8 @@ TEST( StreamCompiler, SkipsSlotsWithoutDrawableGeometry )
 
   Drawable drawable;
   object.SetSlotGeometry( 0, std::make_unique<Geometry>( drawable.geometry ) );
+  items.Clear();
+  object.EmitDrawItems( items, 0, 0 );
   compiler.Compile( items, nullptr, stream );
   EXPECT_EQ( 0u, stream.Size() ); // A vertex buffer without an input layout is still unsafe.
 }
@@ -297,12 +300,16 @@ TEST( StreamCompiler, EmitsIndexedDrawAndPrimitiveTopology )
 TEST( SceneTraversal, WorldMatrixIncludesRotationAndTranslation )
 {
   SceneNode node( nullptr );
+  Material material( "transform" );
+  material.CreatePass();
+  node.CreateObject( &material );
   node.SetPosition( Vector4( 5.0f, 6.0f, 0.0f ) );
   node.SetRotation( Quaternion( Vector4( 0.0f, 0.0f, 1.0f ), 1.57079632679f ) );
   DrawItemList items;
   node.TraverseNode( items );
-  const Matrix4* world = items.GetNodeWorld( &node );
-  ASSERT_NE( nullptr, world );
+  ASSERT_EQ( 1u, items.Size() );
+  ASSERT_TRUE( items[0].world.has_value() );
+  const Matrix4* world = &*items[0].world;
   EXPECT_NEAR( 0.0f, ( *world )[0], 0.0001f );
   EXPECT_NEAR( -1.0f, ( *world )[1], 0.0001f );
   EXPECT_NEAR( 1.0f, ( *world )[4], 0.0001f );
@@ -347,4 +354,63 @@ TEST( StreamCompiler, TransparentPassesTestDepthButDoNotWriteIt )
     }
     EXPECT_TRUE( found );
   }
+}
+
+TEST( RenderQueue, CapturesGeometryAndUniformsBeforeTheSourceIsDestroyed )
+{
+  Material material( "snapshot" );
+  material.CreatePass()->SetUniformSchema( Schema() );
+  Drawable drawable;
+  RenderQueue queue;
+  float value = 7.0f;
+  {
+    SceneObject object( nullptr );
+    object.AddSlot( &material );
+    drawable.Attach( object );
+    object.AddProvider( "value", [&value]( UniformBinder& binder ) { binder.Set( "value", value ); } );
+    object.EmitDrawItems( queue, 0, 0 );
+    value = 23.0f;
+    object.SetSlotGeometry( 0, nullptr );
+  }
+
+  StreamCompiler compiler;
+  RenderStream stream;
+  compiler.Compile( queue, nullptr, stream );
+  EXPECT_EQ( 1u, CountPackets( stream, PT_Draw ) );
+  EXPECT_FLOAT_EQ( 7.0f, LastUniform( stream ) );
+
+  queue.Clear();
+  compiler.Compile( queue, nullptr, stream );
+  EXPECT_EQ( 0u, stream.Size() );
+}
+
+TEST( RenderQueue, SceneSubmissionAppendsToIndependentDrawsWithoutExecuting )
+{
+  Material material( "mixed" );
+  auto* pass = material.CreatePass();
+  pass->SetUniformSchema( Schema() );
+  Drawable drawable;
+  RenderQueue queue;
+  DrawItem direct;
+  direct.pass = pass;
+  direct.geometry = drawable.geometry;
+  direct.inputLayout = &drawable.layout;
+  direct.uniforms.Set( "value", 1.0f );
+  queue.Add( direct );
+
+  SceneGraph graph( nullptr );
+  ASSERT_TRUE( graph.Initialize() );
+  auto* object = graph.GetRootSceneNode()->CreateObject( &material );
+  drawable.Attach( *object );
+  object->AddProvider( "value", []( UniformBinder& binder ) { binder.Set( "value", 2.0f ); } );
+  graph.Submit( queue );
+  ASSERT_EQ( 2u, queue.Size() );
+  EXPECT_FALSE( queue[0].world.has_value() );
+  EXPECT_TRUE( queue[1].world.has_value() );
+
+  RenderStream stream;
+  StreamCompiler compiler;
+  compiler.Compile( queue, nullptr, stream );
+  EXPECT_EQ( 2u, CountPackets( stream, PT_Draw ) );
+  EXPECT_FLOAT_EQ( 2.0f, LastUniform( stream ) );
 }

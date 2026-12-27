@@ -107,15 +107,7 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
   // Keep the original callable to verify that it observes later state updates.
   UniformProvider firstProvider = object.GetSlot( 0 ).providers.front().second;
 
-  // Instrument the existing provider. Frame updates must leave it registered.
-  int providerInvocations = 0;
-  object.AddProvider( "sprite_frame",
-                      [firstProvider, &providerInvocations]( UniformBinder& binder )
-                      {
-                        ++providerInvocations;
-                        firstProvider( binder );
-                      } );
-
+  const auto prepared = SpriteDrawable::Prepare( *device, material, object );
   SpriteAtlasUtils::SetSpriteFrame( device, &material, &object, &atlas, "frame_b" );
 
   ASSERT_EQ( std::size_t( 1 ), object.GetSlot( 0 ).providers.size() );
@@ -126,10 +118,7 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
     << "Frame updates must reuse the existing vertex declaration.";
   EXPECT_EQ( firstInputLayout, object.GetSlot( 0 ).inputLayout )
     << "Frame updates must reuse the existing input layout.";
-  // If SetSpriteFrame re-registers the provider, our wrapper is lost.
-  UniformBinder registeredBinder;
-  object.GetSlot( 0 ).providers.front().second( registeredBinder );
-  EXPECT_EQ( 1, providerInvocations ) << "SetSpriteFrame must not replace the registered sprite provider.";
+  EXPECT_EQ( prepared, SpriteDrawable::Prepare( *device, material, object ) );
 
   // The original provider must observe the updated state.  This distinguishes
   // one stable registration from replacement by a new frame-capturing lambda.
@@ -245,4 +234,22 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
     EXPECT_EQ( firstGeometry, object.GetSlot( 0 ).geometry.get() );
     EXPECT_EQ( firstInputLayout, object.GetSlot( 0 ).inputLayout );
   }
+
+  // A caller replacing the registered callback retains the typed handle for updates.
+  int invocations = 0;
+  object.SetSlotProvider( 0, "sprite_frame", [&]( UniformBinder& output )
+                          {
+                            ++invocations;
+                            firstProvider( output );
+                          } );
+  SpriteDrawable::UpdateFrame( *prepared, *atlas.FindModuleSubTexture( "frame_a" ), SAF_NONE );
+  UniformBinder wrapped;
+  object.GetSlot( 0 ).providers.front().second( wrapped );
+  EXPECT_EQ( 1, invocations );
+  ASSERT_FALSE( wrapped.GetBindings().empty() );
+  const auto& payload = wrapped.GetBindings().front().payload;
+  ASSERT_EQ( sizeof( Vector2 ), payload.size() );
+  Vector2 updatedSize;
+  std::memcpy( &updatedSize, payload.data(), sizeof( updatedSize ) );
+  EXPECT_EQ( Vector2( 32, 32 ), updatedSize );
 }

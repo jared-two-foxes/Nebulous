@@ -6,7 +6,7 @@
 #include <Nebulae/Alpha/Alpha.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 
-#include <Nebulae/Beta/RenderQueue/DrawItemList.h>
+#include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 #include <Nebulae/Beta/Scene/ConstantBuffers.h>
 #include <Nebulae/Beta/Scene/SceneNode.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
@@ -116,16 +116,25 @@ void SceneGraph::Render( Camera* pCamera )
   {
     return;
   }
-  DrawItemList items;
-  m_RootSceneNode->TraverseNode( items );
-  for ( const auto& source : m_drawItemSources )
-  {
-    source.second( items );
-  }
+  RenderQueue items;
+  Submit( items );
   RenderStream stream;
   StreamCompiler compiler;
   compiler.Compile( items, pCamera, stream );
   m_pRenderSystem->ExecuteStream( stream );
+}
+
+
+void SceneGraph::Submit( RenderQueue& queue )
+{
+  if ( m_RootSceneNode )
+  {
+    m_RootSceneNode->TraverseNode( queue );
+  }
+  for ( const auto& source : m_drawItemSources )
+  {
+    source.second( queue );
+  }
 }
 
 

@@ -3,7 +3,7 @@
 
 #include <Nebulae/Common/Common.h>
 #include <Nebulae/Beta/RenderQueue/UniformProvider.h>
-#include <Nebulae/Beta/RenderQueue/DrawItemList.h>
+#include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 #include <Nebulae/Beta/RenderQueue/SortKey.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
 
@@ -19,25 +19,12 @@ class InputLayout;
 class RenderSystem;
 class SceneNode;
 
-struct ProviderState
-{
-  virtual ~ProviderState() = default;
-};
-
-// Preserve the key/callback pair interface when a provider is decorated.
-struct SlotProvider
-{
-  std::string first;
-  UniformProvider second;
-  std::weak_ptr<ProviderState> updateHandle;
-};
-
 struct RenderSlot
 {
   const Material* material = nullptr;
   std::unique_ptr<Geometry> geometry;
   InputLayout* inputLayout = nullptr;
-  std::vector<SlotProvider> providers;
+  std::vector<std::pair<std::string, UniformProvider>> providers;
 };
 
 /**
@@ -77,12 +64,13 @@ public:
   std::size_t GetSlotCount() const;
   const RenderSlot& GetSlot( std::size_t index ) const;
   void SetVisible( bool bVisible );
+  /// Replace or add a binding on every existing slot.
   void AddProvider( const std::string& key, UniformProvider provider );
-  void SetSlotProvider( std::size_t slotIndex, const std::string& key, UniformProvider provider,
-                        std::weak_ptr<ProviderState> updateHandle = {} );
+  /// Replace or add a binding only on the selected slot.
+  void SetSlotProvider( std::size_t slotIndex, const std::string& key, UniformProvider provider );
   void SetSlotGeometry( std::size_t slotIndex, std::unique_ptr<Geometry> geometry ); ///< The slot takes ownership.
   void SetSlotInputLayout( std::size_t slotIndex, InputLayout* inputLayout );
-  void EmitDrawItems( DrawItemList& items, int layer, int depth );
+  void EmitDrawItems( RenderQueue& items, int layer, int depth, const Matrix4* world = nullptr ) const;
 
 }; // SceneObject
 

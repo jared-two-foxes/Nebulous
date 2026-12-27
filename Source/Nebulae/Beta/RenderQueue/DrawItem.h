@@ -1,22 +1,32 @@
 #ifndef NEBULAE_BETA_RENDERQUEUE_DRAWITEM_H_
 #define NEBULAE_BETA_RENDERQUEUE_DRAWITEM_H_
 
-#include <cstddef>
+#include <Nebulae/Alpha/Shaders/UniformBinder.h>
+#include <Nebulae/Beta/Scene/Geometry.h>
+#include <optional>
 
 namespace Nebulae
 {
-class SceneObject;
-class SceneNode;
+class InputLayout;
 class Pass;
 
+// Submission copies the draw parameters and uniform payloads. The pass, declaration,
+// layout, buffers and textures must remain valid until the stream has executed.
 struct DrawItem
 {
   int sortKey = 0;
   int submissionOrder = 0;
-  SceneObject* object = nullptr;
-  const SceneNode* node = nullptr;
   const Pass* pass = nullptr;
-  std::size_t slotIndex = 0;
+  Geometry geometry;
+  InputLayout* inputLayout = nullptr;
+  std::optional<Matrix4> world;
+  UniformBinder uniforms;
+
+  bool IsDrawable() const
+  {
+    return pass && geometry.m_vertexBuffer && inputLayout &&
+           ( geometry.m_indexBuffer ? geometry.m_indexCount != 0 : geometry.m_vertexCount != 0 );
+  }
 };
 
 } // namespace Nebulae

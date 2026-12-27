@@ -61,8 +61,7 @@ void SceneObject::AddProvider( const std::string& key, UniformProvider provider 
   }
 }
 
-void SceneObject::SetSlotProvider( std::size_t slotIndex, const std::string& key, UniformProvider provider,
-                                   std::weak_ptr<ProviderState> updateHandle )
+void SceneObject::SetSlotProvider( std::size_t slotIndex, const std::string& key, UniformProvider provider )
 {
   if ( slotIndex >= m_slots.size() )
   {
@@ -74,21 +73,16 @@ void SceneObject::SetSlotProvider( std::size_t slotIndex, const std::string& key
     if ( entry.first == key )
     {
       entry.second = std::move( provider );
-      if ( !updateHandle.expired() )
-      {
-        entry.updateHandle = std::move( updateHandle );
-      }
       return;
     }
   }
-  providers.push_back( { key, std::move( provider ), std::move( updateHandle ) } );
+  providers.emplace_back( key, std::move( provider ) );
 }
 
-void SceneObject::EmitDrawItems( DrawItemList& items, int layer, int depth )
+void SceneObject::EmitDrawItems( RenderQueue& items, int layer, int depth, const Matrix4* world ) const
 {
-  for ( std::size_t slotIndex = 0; slotIndex < m_slots.size(); ++slotIndex )
+  for ( const auto& slot : m_slots )
   {
-    const auto& slot = m_slots[slotIndex];
     if ( slot.material == nullptr )
     {
       continue; // Skip if no material assigned
@@ -104,11 +98,24 @@ void SceneObject::EmitDrawItems( DrawItemList& items, int layer, int depth )
       DrawItem item;
       item.sortKey = sortKey;
       item.submissionOrder = static_cast<int>( items.Size() );
-      item.object = this;
-      item.node = m_node;
       item.pass = pass;
-      item.slotIndex = slotIndex;
-      items.Add( item );
+      item.inputLayout = slot.inputLayout;
+      if ( slot.geometry )
+      {
+        item.geometry = *slot.geometry;
+      }
+      if ( world )
+      {
+        item.world = *world;
+      }
+      if ( item.IsDrawable() )
+      {
+        for ( const auto& provider : slot.providers )
+        {
+          provider.second( item.uniforms );
+        }
+      }
+      items.Add( std::move( item ) );
     }
   }
 }

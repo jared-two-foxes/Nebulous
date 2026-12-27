@@ -12,7 +12,7 @@
 
 namespace Nebulae::SpriteDrawable
 {
-struct FrameState : ProviderState
+struct FrameState
 {
   Vector2 size;
   Vector2 offset;
@@ -66,14 +66,13 @@ std::shared_ptr<FrameState> Prepare( RenderSystem& renderer, Material& material,
     index = object.AddSlot( &material );
   }
 
-  // The callback may be wrapped. Its weak handle survives decoration without owning the frame.
   for ( const auto& entry : object.GetSlot( index ).providers )
   {
     if ( entry.first == "sprite_frame" )
     {
-      if ( auto state = std::dynamic_pointer_cast<FrameState>( entry.updateHandle.lock() ) )
+      if ( const auto* sprite = entry.second.target<FrameProvider>() )
       {
-        return state;
+        return sprite->state;
       }
     }
   }
@@ -106,7 +105,7 @@ std::shared_ptr<FrameState> Prepare( RenderSystem& renderer, Material& material,
   }
 
   auto state = std::make_shared<FrameState>();
-  object.SetSlotProvider( index, "sprite_frame", FrameProvider{ state }, state );
+  object.SetSlotProvider( index, "sprite_frame", FrameProvider{ state } );
   return state;
 }
 

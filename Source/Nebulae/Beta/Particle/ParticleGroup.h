@@ -2,9 +2,8 @@
 #define NEBULAE_BETA_PARTICLE_PARTICLEGROUP_H_
 
 #include <Nebulae/Beta/Particle/ParticlePool.h>
-#include <Nebulae/Beta/RenderQueue/DrawItemList.h>
+#include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
-#include <Nebulae/Beta/Scene/SceneObject.h>
 #include <Nebulae/Common/Common.h>
 
 namespace Nebulae
@@ -59,8 +58,6 @@ private:
   std::unique_ptr<VertexDeceleration> m_pVertexDecl;      ///< Vertex declaration kept alive for Geometry.
   std::unique_ptr<SubTexture> m_ownedTexture;             ///< SubTexture created for a standalone texture.
   SubTexture* m_pTexture;                                 ///< Owned texture or borrowed atlas frame.
-  std::vector<std::unique_ptr<SceneObject>> m_objectPool; ///< One SceneObject per pool slot.
-  std::vector<Matrix4> m_particleWorlds;                  ///< Per-slot world matrices (stable addresses).
 
 public:
   ParticleGroup( RenderSystemPtr renderer, SpriteAtlasManagerPtr atlasManager, const std::string& name,
@@ -70,14 +67,11 @@ public:
   bool Load( File& is );
   Particle* SpawnParticle();
   void Update( const uint64 elapsed );
-  void EmitDrawItems( DrawItemList& items, const Camera* camera );
+  void EmitDrawItems( RenderQueue& items, const Camera* camera );
 
   const char* GetName() const;
   std::size_t GetParticleCount() const;
   const Particle* GetParticle( std::size_t idx ) const;
-
-private:
-  void InitRenderPool();
 
 }; // ParticleGroup
 

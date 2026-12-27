@@ -5,7 +5,7 @@
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 
 #include <Nebulae/Beta/Material/Material.h>
-#include <Nebulae/Beta/RenderQueue/DrawItemList.h>
+#include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 #include <Nebulae/Beta/Scene/SceneGraph.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
 
@@ -187,7 +187,7 @@ SceneObject* SceneNode::FindSubObject( const Material* material ) const
 }
 
 
-void SceneNode::TraverseNode( DrawItemList& items, int layer )
+void SceneNode::TraverseNode( RenderQueue& items, int layer )
 {
   // @todo: check if node is in the frustum (i.e. Do Culling)
 
@@ -196,12 +196,11 @@ void SceneNode::TraverseNode( DrawItemList& items, int layer )
     Matrix4 world;
     world.SetIdentity();
     GetWorldMatrix( &world );
-    items.RecordNodeWorld( this, world );
     for ( auto& object : m_Objects )
     {
       if ( object->IsVisible() )
       {
-        object->EmitDrawItems( items, layer, 0 );
+        object->EmitDrawItems( items, layer, 0, &world );
       }
     }
 
