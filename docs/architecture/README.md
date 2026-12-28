@@ -1,5 +1,7 @@
 # Nebulous architecture model
 
+See [Composable rendering](composable-rendering.md) for the current frame pipeline, proposed Alpha and Beta boundaries, and parameter block experiments.
+
 Open [Nebulous.mdj](Nebulous.mdj) in StarUML. The project contains three editable UML diagrams:
 
 | Diagram | Purpose |

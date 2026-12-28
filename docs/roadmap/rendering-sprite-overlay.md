@@ -1,5 +1,7 @@
 # Rendering, Sprite & Overlay Roadmap
 
+The [composable rendering design](../architecture/composable-rendering.md) describes the current pipeline and the measurements needed to evaluate parameter blocks and optional Beta components.
+
 Longer-horizon ideas intentionally kept outside the active Linear implementation backlog.
 
 ## Performance and scaling
