@@ -7,9 +7,7 @@ ParameterBindings::ParameterBindings( const ParameterLayout& layout, const Unifo
 {
   for ( const auto& entry : m_layout->entries )
   {
-    auto it = schema.find( entry.name );
-    if ( it == schema.end() )
-      it = schema.find( entry.name + "[0]" );
+    auto it = FindUniformDefinition( schema, entry.name );
     if ( it == schema.end() || !it->second.IsValid() || it->second.type != entry.type ||
          it->second.arraySize < entry.capacity || it->second.logicalIndex > INT32_MAX )
       throw std::invalid_argument( "Missing or incompatible shader parameter " + entry.name );

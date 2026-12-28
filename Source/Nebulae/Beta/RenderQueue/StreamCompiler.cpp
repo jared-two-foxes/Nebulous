@@ -28,7 +28,7 @@ namespace
 struct Value
 {
   UniformType type;
-  std::uint16_t count;
+  std::uint16_t count = 0;
   // The block and binders survive until EmitValues copies the packet.
   std::span<const std::uint8_t> bytes;
   std::int32_t unit = 0;
@@ -44,11 +44,14 @@ Values Resolve( const ParameterBlock* parameters, std::initializer_list<const Un
   // GL may reflect an array by its first element. Key every override by the reflected name.
   const auto apply = [&]( const std::string& name, Value value )
   {
-    auto def = schema.find( name );
-    if ( def == schema.end() )
-      def = schema.find( name + "[0]" );
-    if ( def != schema.end() && def->second.type == value.type && def->second.arraySize >= value.count )
-      values[def->first] = value;
+    const auto def = FindUniformDefinition( schema, name );
+    if ( def == schema.end() || def->second.type != value.type || def->second.arraySize < value.count )
+      return;
+
+    // A partial upload leaves the previous draw's tail in GL. Keep the complete lower scope.
+    auto& current = values[def->first];
+    if ( value.count >= current.count )
+      current = value;
   };
 
   if ( parameters )

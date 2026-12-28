@@ -3,14 +3,13 @@
 
 #include <Nebulae/Alpha/Shaders/UniformBinder.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
-#include <memory>
+#include <Nebulae/Alpha/Shaders/ParameterSnapshot.h>
 #include <optional>
 
 namespace Nebulae
 {
 class InputLayout;
 class Pass;
-class ParameterBlock;
 
 // Submission copies the draw parameters and uniform payloads. The pass, declaration,
 // layout, buffers and textures must remain valid until the stream has executed.
@@ -24,7 +23,7 @@ struct DrawItem
   std::optional<Matrix4> world;
   UniformBinder uniforms;
   // Shared immutable defaults. Explicit per-draw uniforms take precedence.
-  std::shared_ptr<const ParameterBlock> parameters;
+  ParameterSnapshot parameters;
 
   bool IsDrawable() const
   {

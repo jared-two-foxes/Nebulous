@@ -1,7 +1,8 @@
 #pragma once
 
 #include <Nebulae/Alpha/RenderStream/RenderStream.h>
-#include <Nebulae/Alpha/Shaders/UniformDefinition.h>
+#include <Nebulae/Alpha/Shaders/ParameterSnapshot.h>
+#include <Nebulae/Alpha/Shaders/UniformLookup.h>
 #include <Nebulae/Alpha/Shaders/UniformTypeHelpers.h>
 
 #include <cstring>
@@ -37,6 +38,8 @@ class ParameterLayout
 
   std::shared_ptr<const Data> Freeze() const
   {
+    if ( !m_data )
+      throw std::logic_error( "Moved-from parameter layout" );
     m_data->frozen = true;
     return m_data;
   }
@@ -57,15 +60,15 @@ public:
     constexpr bool texture = type == UT_SAMPLER2D;
     constexpr auto stride = GetUniformPayloadBytes( type, 1 );
     static_assert( texture || sizeof( T ) == stride );
-    if ( m_data->frozen )
-      throw std::logic_error( "Parameter layout is already in use" );
+    if ( !m_data || m_data->frozen )
+      throw std::logic_error( "Parameter layout is frozen or moved from" );
     // The packet header stores the complete four-byte-aligned length in 16 bits.
     constexpr std::size_t maxPacket = UINT16_MAX & ~std::size_t{ 3 };
     if ( name.empty() || !capacity || ( texture && capacity != 1 ) ||
          capacity > ( maxPacket - sizeof( PacketSetUniform ) ) / stride )
       throw std::invalid_argument( "Invalid parameter name or capacity" );
     for ( const auto& entry : m_data->entries )
-      if ( entry.name == name )
+      if ( UniformBaseName( entry.name ) == UniformBaseName( name ) )
         throw std::invalid_argument( "Duplicate parameter " + name );
 
     m_data->entries.push_back( { name, type, m_data->bytes, capacity } );
@@ -123,7 +126,8 @@ public:
     m_values[key.index] = { 1, texture, unit };
   }
 
-  std::shared_ptr<const ParameterBlock> Snapshot() const { return std::make_shared<const ParameterBlock>( *this ); }
+  ParameterSnapshot Snapshot() const & { return ParameterSnapshot( std::make_shared<const ParameterBlock>( *this ) ); }
+  ParameterSnapshot Snapshot() && { return ParameterSnapshot( std::make_shared<const ParameterBlock>( std::move( *this ) ) ); }
 
   // Views borrow the block storage for the duration of the visit.
   struct View

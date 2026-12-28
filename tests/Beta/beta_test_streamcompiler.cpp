@@ -448,55 +448,77 @@ TEST( RenderQueue, ParameterSnapshotSurvivesUpdatesAndAllowsPerDrawOverrides )
   EXPECT_FLOAT_EQ( 7.0f, LastUniform( stream ) );
 }
 
-TEST( StreamCompiler, NumericArrayOverridesBlockUsingReflectedArrayName )
+static_assert( !std::is_assignable_v<decltype( DrawItem::parameters )&, std::shared_ptr<ParameterBlock>> );
+
+TEST( StreamCompiler, ArrayAliasesOverrideDefaultsOnlyWithACompleteUpload )
 {
-  Material material( "skinned" );
-  auto* pass = material.CreatePass();
-  UniformDefinitionMap schema;
-  auto& bones = schema["bones[0]"];
-  bones.type = UT_MATRIX_4X4;
-  bones.logicalIndex = 5;
-  bones.arraySize = 2;
-  pass->SetUniformSchema( schema );
-
-  Matrix4 palette[2];
-  palette[0].SetIdentity();
-  palette[1].SetIdentity();
-  ParameterLayout layout;
-  const auto key = layout.Add<Matrix4>( "bones", 2 );
-  ParameterBlock defaults( layout );
-  defaults.SetArray( key, palette, 2 );
-
-  Drawable drawable;
-  DrawItem item;
-  item.pass = pass;
-  item.geometry = drawable.geometry;
-  item.inputLayout = &drawable.layout;
-  item.parameters = defaults.Snapshot();
-  palette[0][3] = 7.0f;
-  palette[1][7] = 13.0f;
-  item.uniforms.SetArray( "bones", palette, 2 );
-
-  RenderQueue queue;
-  queue.Add( item );
-  RenderStream stream;
-  StreamCompiler compiler;
-  compiler.Compile( queue, nullptr, stream );
-  ASSERT_EQ( 1u, CountPackets( stream, PT_SetUniform ) );
-  for ( std::size_t offset = 0; offset < stream.Size(); )
+  for ( const std::string reflected : { "bones", "bones[0]" } )
   {
-    PacketHeader header;
-    std::memcpy( &header, stream.Data() + offset, sizeof( header ) );
-    if ( header.type == PT_SetUniform )
+    SCOPED_TRACE( reflected );
+    const std::string alias = reflected == "bones" ? "bones[0]" : "bones";
+    Material material( "skinned" );
+    auto* pass = material.CreatePass();
+    UniformDefinitionMap schema;
+    auto& bones = schema[reflected];
+    bones.type = UT_MATRIX_4X4;
+    bones.logicalIndex = 5;
+    bones.arraySize = 2;
+    pass->SetUniformSchema( schema );
+
+    Matrix4 palette[2];
+    palette[0].SetIdentity();
+    palette[1].SetIdentity();
+    ParameterLayout layout;
+    const auto key = layout.Add<Matrix4>( alias, 2 );
+    ParameterBlock defaults( layout );
+    defaults.SetArray( key, palette, 2 );
+
+    Drawable drawable;
+    DrawItem item;
+    item.pass = pass;
+    item.geometry = drawable.geometry;
+    item.inputLayout = &drawable.layout;
+    item.parameters = defaults.Snapshot();
+    Matrix4 overrides[] = { palette[0], palette[1] };
+    overrides[0][3] = 7.0f;
+    overrides[1][7] = 13.0f;
+
+    RenderQueue queue;
+    item.uniforms.SetSchema( &schema );
+    item.uniforms.SetArray( alias, overrides, 2 );
+    queue.Add( item );
+    // A shorter override must preserve both defaults, including the second matrix.
+    item.uniforms.SetArray( alias, overrides, 1 );
+    queue.Add( item );
+
+    RenderStream stream;
+    StreamCompiler compiler;
+    compiler.Compile( queue, nullptr, stream );
+    ASSERT_EQ( 2u, CountPackets( stream, PT_SetUniform ) );
+    int draws = 0;
+    int uploads = 0;
+    for ( std::size_t offset = 0; offset < stream.Size(); )
     {
-      PacketSetUniform packet;
-      ASSERT_GE( header.size, sizeof( packet ) + sizeof( palette ) );
-      std::memcpy( &packet, stream.Data() + offset, sizeof( packet ) );
-      EXPECT_EQ( 5, packet.write.gpuLocation );
-      EXPECT_EQ( 2, packet.write.arraySize );
-      EXPECT_EQ( sizeof( palette ), packet.write.payloadBytes );
-      EXPECT_EQ( 0, std::memcmp( palette, stream.Data() + offset + sizeof( packet ), sizeof( palette ) ) );
+      PacketHeader header;
+      std::memcpy( &header, stream.Data() + offset, sizeof( header ) );
+      ASSERT_GT( header.size, 0 );
+      ASSERT_LE( header.size, stream.Size() - offset );
+      if ( header.type == PT_SetUniform )
+      {
+        PacketSetUniform packet;
+        ASSERT_GE( header.size, sizeof( packet ) + sizeof( palette ) );
+        std::memcpy( &packet, stream.Data() + offset, sizeof( packet ) );
+        EXPECT_EQ( 5, packet.write.gpuLocation );
+        EXPECT_EQ( 2, packet.write.arraySize );
+        EXPECT_EQ( sizeof( palette ), packet.write.payloadBytes );
+        const auto* expected = draws == 0 ? overrides : palette;
+        EXPECT_EQ( 0, std::memcmp( expected, stream.Data() + offset + sizeof( packet ), sizeof( palette ) ) );
+        ++uploads;
+      }
+      if ( header.type == PT_Draw )
+        EXPECT_EQ( ++draws, uploads );
+      offset += header.size;
     }
-    offset += header.size;
+    EXPECT_EQ( 2, draws );
   }
 }

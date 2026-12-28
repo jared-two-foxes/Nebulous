@@ -246,14 +246,16 @@ void ParticleGroup::EmitDrawItems( RenderQueue& items, const Camera* camera )
     ParameterBlock defaults{ layout };
   };
   static const Appearance keys;
-  auto appearance = std::make_shared<ParameterBlock>( keys.defaults );
+  auto appearance = keys.defaults;
   const auto* uv = m_pTexture->GetTexCoords();
   const Real width = static_cast<Real>( m_pTexture->GetWidth() );
-  appearance->Set( keys.size, Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) );
-  appearance->Set( keys.offset, Vector2( -0.5f * width, 0.0f ) );
-  appearance->Set( keys.minUv, Vector2( uv[0], uv[1] ) );
-  appearance->Set( keys.maxUv, Vector2( uv[2], uv[3] ) );
-  appearance->SetTexture( keys.texture, m_pTexture->GetTexture() );
+  appearance.Set( keys.size, Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) );
+  appearance.Set( keys.offset, Vector2( -0.5f * width, 0.0f ) );
+  appearance.Set( keys.minUv, Vector2( uv[0], uv[1] ) );
+  appearance.Set( keys.maxUv, Vector2( uv[2], uv[3] ) );
+  appearance.SetTexture( keys.texture, m_pTexture->GetTexture() );
+
+  const auto snapshot = std::move( appearance ).Snapshot();
 
   // Sort far-to-near for correct transparency compositing.
   std::sort( m_particles.begin(), m_particles.end(), FarSortOrder( camera ) );
@@ -288,7 +290,7 @@ void ParticleGroup::EmitDrawItems( RenderQueue& items, const Camera* camera )
       item.geometry.m_primitiveTopology = OT_TRIANGLES;
       item.inputLayout = m_pInputLayout;
       item.world = world;
-      item.parameters = appearance;
+      item.parameters = snapshot;
       items.Add( std::move( item ) );
     }
   }

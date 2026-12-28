@@ -102,3 +102,41 @@ TEST( ParameterBlock, RejectsInvalidDeclarationsKeysCountsAndBindings )
   EXPECT_EQ( 0u, stream.Size() );
 }
 } // namespace
+
+TEST( ParameterBlock, ArrayAliasesAreUniqueAndResolveBothWays )
+{
+  for ( const std::string name : { "bones", "bones[0]" } )
+  {
+    const std::string alias = name == "bones" ? "bones[0]" : "bones";
+    ParameterLayout layout;
+    auto key = layout.Add<float>( name, 2 );
+    EXPECT_THROW( layout.Add<float>( alias, 2 ), std::invalid_argument );
+    ParameterBlock block( layout );
+    const float values[] = { 1, 2 };
+    block.SetArray( key, values, 2 );
+    UniformDefinitionMap schema{ { alias, Definition( UT_FLOAT1, 4, 2 ) } };
+    for ( int location : { 4, 7 } )
+    {
+      if ( location == 7 )
+        schema[name] = Definition( UT_FLOAT1, 7, 2 );
+      RenderStream stream;
+      ParameterBindings( layout, schema ).Write( block, stream );
+      PacketSetUniform packet;
+      ASSERT_EQ( sizeof( packet ) + sizeof( values ), stream.Size() );
+      std::memcpy( &packet, stream.Data(), sizeof( packet ) );
+      EXPECT_EQ( location, packet.write.gpuLocation );
+    }
+  }
+}
+
+TEST( ParameterBlock, MovedLayoutRejectsUseOfSource )
+{
+  ParameterLayout source;
+  auto key = source.Add<float>( "x" );
+  ParameterLayout destination( std::move( source ) );
+  EXPECT_THROW( source.Add<float>( "y" ), std::logic_error );
+  EXPECT_THROW( ParameterBlock{ source }, std::logic_error );
+  EXPECT_THROW( ParameterBindings( source, {} ), std::logic_error );
+  ParameterBlock block( destination );
+  block.Set( key, 1.0f );
+}
