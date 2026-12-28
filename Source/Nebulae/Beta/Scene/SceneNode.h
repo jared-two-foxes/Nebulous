@@ -2,6 +2,7 @@
 #define NEBULAE_BETA_SCENE_SCENENODE_H_
 
 #include <Nebulae/Common/Common.h>
+#include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 
 namespace Nebulae
 {
@@ -12,7 +13,6 @@ class Material;
 class RenderSystem;
 class SceneGraph;
 class SceneObject;
-class DrawItemList;
 
 /** SceneNode.
  */
@@ -59,7 +59,7 @@ public:
   SceneObject* CreateObject( const Material* material );
   bool DetachObject( SceneObject* subObj );
   SceneObject* FindSubObject( const Material* material ) const;
-  void TraverseNode( DrawItemList& items, int layer = 0 );
+  void TraverseNode( RenderQueue& items, int layer = 0 );
 
 }; // SceneNode
 

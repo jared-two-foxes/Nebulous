@@ -50,34 +50,39 @@ std::size_t SceneObject::GetSlotCount() const { return m_slots.size(); }
 const RenderSlot& SceneObject::GetSlot( std::size_t index ) const { return m_slots[index]; }
 
 
-SpriteFrameState& SceneObject::GetSpriteFrameState() { return m_spriteFrameState; }
-
-
 void SceneObject::SetVisible( bool bVisible ) { m_visible = bVisible; }
 
 
 void SceneObject::AddProvider( const std::string& key, UniformProvider provider )
 {
-  for ( auto& slot : m_slots )
+  for ( std::size_t i = 0; i < m_slots.size(); ++i )
   {
-    auto it = std::find_if( slot.providers.begin(), slot.providers.end(),
-                            [&key]( const std::pair<std::string, UniformProvider>& p ) { return p.first == key; } );
-    if ( it != slot.providers.end() )
-    {
-      it->second = provider; // Update existing provider
-    }
-    else
-    {
-      slot.providers.emplace_back( key, provider ); // Add new provider
-    }
+    SetSlotProvider( i, key, provider );
   }
 }
 
-void SceneObject::EmitDrawItems( DrawItemList& items, int layer, int depth )
+void SceneObject::SetSlotProvider( std::size_t slotIndex, const std::string& key, UniformProvider provider )
 {
-  for ( std::size_t slotIndex = 0; slotIndex < m_slots.size(); ++slotIndex )
+  if ( slotIndex >= m_slots.size() )
   {
-    const auto& slot = m_slots[slotIndex];
+    return;
+  }
+  auto& providers = m_slots[slotIndex].providers;
+  for ( auto& entry : providers )
+  {
+    if ( entry.first == key )
+    {
+      entry.second = std::move( provider );
+      return;
+    }
+  }
+  providers.emplace_back( key, std::move( provider ) );
+}
+
+void SceneObject::EmitDrawItems( RenderQueue& items, int layer, int depth, const Matrix4* world ) const
+{
+  for ( const auto& slot : m_slots )
+  {
     if ( slot.material == nullptr )
     {
       continue; // Skip if no material assigned
@@ -93,11 +98,24 @@ void SceneObject::EmitDrawItems( DrawItemList& items, int layer, int depth )
       DrawItem item;
       item.sortKey = sortKey;
       item.submissionOrder = static_cast<int>( items.Size() );
-      item.object = this;
-      item.node = m_node;
       item.pass = pass;
-      item.slotIndex = slotIndex;
-      items.Add( item );
+      item.inputLayout = slot.inputLayout;
+      if ( slot.geometry )
+      {
+        item.geometry = *slot.geometry;
+      }
+      if ( world )
+      {
+        item.world = *world;
+      }
+      if ( item.IsDrawable() )
+      {
+        for ( const auto& provider : slot.providers )
+        {
+          provider.second( item.uniforms );
+        }
+      }
+      items.Add( std::move( item ) );
     }
   }
 }

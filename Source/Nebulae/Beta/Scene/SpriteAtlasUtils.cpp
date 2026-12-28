@@ -52,26 +52,8 @@ void SpriteAtlasUtils::SetSpriteFrame( std::weak_ptr<RenderSystem> renderer, Mat
     return;
   }
 
-  SpriteDrawable::UpdateFrame( pObj->GetSpriteFrameState(), *subTexture, iFlags );
-
-  // AddProvider registers on all existing slots. Check whether this object already has the provider.
-  bool spriteProviderRegistered = false;
-  for ( std::size_t slotIndex = 0; slotIndex < pObj->GetSlotCount() && !spriteProviderRegistered; ++slotIndex )
-  {
-    for ( const auto& entry : pObj->GetSlot( slotIndex ).providers )
-    {
-      if ( entry.first == "sprite_frame" )
-      {
-        spriteProviderRegistered = true;
-        break;
-      }
-    }
-  }
-
-  if ( !spriteProviderRegistered )
-  {
-    SpriteDrawable::Prepare( *renderDevicePtr, *material, *pObj );
-  }
+  auto state = SpriteDrawable::Prepare( *renderDevicePtr, *material, *pObj );
+  SpriteDrawable::UpdateFrame( *state, *subTexture, iFlags );
 }
 
 

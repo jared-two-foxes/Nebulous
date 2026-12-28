@@ -2,6 +2,7 @@
 #define NEBULAE_BETA_SCENE_SCENEGRAPH_H_
 
 #include <Nebulae/Common/Common.h>
+#include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 
 #include <functional>
 #include <utility>
@@ -12,7 +13,6 @@ namespace Nebulae
 
 // Forward deceleration
 class Camera;
-class DrawItemList;
 class RenderSystem;
 class SceneNode;
 class SceneObject;
@@ -25,7 +25,7 @@ public:
   typedef std::shared_ptr<RenderSystem> RenderSystemPtr;
 
   /** Callback which appends additional DrawItems (e.g. particles) to the frame's collection. */
-  typedef std::function<void( DrawItemList& )> DrawItemSource;
+  typedef std::function<void( RenderQueue& )> DrawItemSource;
 
 private:
   std::vector<SceneNode*> m_Nodes; ///< List of the nodes in the graph.
@@ -48,6 +48,9 @@ public:
   bool Initialize();
   void Destroy();
   void Render( Camera* camera );
+
+  /// Append visible objects and registered sources without sorting or executing.
+  void Submit( RenderQueue& queue );
 
   /** Registers a producer whose DrawItems are added to the same list as the scene's own before compilation.
    *  Returns an id for RemoveDrawItemSource; remove the source before whatever it captures is destroyed. */

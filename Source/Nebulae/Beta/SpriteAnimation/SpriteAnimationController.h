@@ -3,6 +3,8 @@
 
 #include <Nebulae/Common/Common.h>
 
+#include <Nebulae/Beta/Scene/SpriteDrawable.h>
+
 namespace Nebulae
 {
 
@@ -24,6 +26,7 @@ public:
 private:
   RenderSystemPtr m_renderDevice; ///< Render device retained for drawable setup in Play().
   SceneNode* m_pNode;             ///< Weak reference to the node that the animation is to be attached to.
+  std::shared_ptr<SpriteDrawable::FrameState> m_frameState;
   SceneObject* m_pObject;         ///< Weak reference to the SceneObject being used to display the animation frames.
   const SpriteAnimation* m_pCurrentAnimation; ///< Reference to the currently executing animation.
   int m_iDisplayFlags;                        ///< The current flags being used to display the frames.

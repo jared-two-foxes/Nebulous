@@ -2,9 +2,6 @@
 
 #include <Nebulae/Beta/Camera/Camera.h>
 #include <Nebulae/Beta/Material/Pass.h>
-#include <Nebulae/Beta/Scene/Geometry.h>
-#include <Nebulae/Beta/Scene/SceneNode.h>
-#include <Nebulae/Beta/Scene/SceneObject.h>
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 
 #include <map>
@@ -96,7 +93,7 @@ void EmitValues( const Values& values, const UniformDefinitionMap& schema, Rende
 }
 } // namespace
 
-void StreamCompiler::Compile( DrawItemList items, const Camera* camera, RenderStream& stream )
+void StreamCompiler::Compile( RenderQueue& items, const Camera* camera, RenderStream& stream )
 {
   stream.Clear();
   items.Sort();
@@ -106,27 +103,14 @@ void StreamCompiler::Compile( DrawItemList items, const Camera* camera, RenderSt
   for ( std::size_t i = 0; i < items.Size(); ++i )
   {
     const DrawItem& item = items[i];
-    if ( !item.object || !item.pass || item.slotIndex >= item.object->GetSlotCount() )
-    {
-      continue;
-    }
-    const RenderSlot& slot = item.object->GetSlot( item.slotIndex );
-    // The GL interpreter dereferences the vertex buffer and input layout.
-    // A slot may have a material before its geometry has been initialized.
-    if ( !slot.geometry || !slot.geometry->m_vertexBuffer || !slot.inputLayout ||
-         ( slot.geometry->m_indexBuffer ? slot.geometry->m_indexCount == 0 : slot.geometry->m_vertexCount == 0 ) )
+    if ( !item.IsDrawable() )
     {
       continue;
     }
     UniformBinder nodeScope;
-    if ( const Matrix4* world = items.GetNodeWorld( item.node ) )
+    if ( item.world )
     {
-      nodeScope.Set( "world", *world );
-    }
-    UniformBinder objectScope;
-    for ( const auto& provider : slot.providers )
-    {
-      provider.second( objectScope );
+      nodeScope.Set( "world", *item.world );
     }
     PacketSetProgram program{};
     program.header.type = PT_SetProgram;
@@ -135,15 +119,15 @@ void StreamCompiler::Compile( DrawItemList items, const Camera* camera, RenderSt
     stream.Write( program );
 
     const auto& schema = item.pass->GetUniformSchema();
-    EmitValues( Resolve( { &scene, &nodeScope, &objectScope }, schema ), schema, stream );
+    EmitValues( Resolve( { &scene, &nodeScope, &item.uniforms }, schema ), schema, stream );
 
     PacketSetGeometry geometry{};
     geometry.header.type = PT_SetGeometry;
-    geometry.inputLayout = slot.inputLayout;
-    geometry.vertexBuffer = slot.geometry->m_vertexBuffer;
-    geometry.indexBuffer = slot.geometry->m_indexBuffer;
-    geometry.stride = slot.geometry->m_vertexDeceleration ? slot.geometry->m_vertexDeceleration->GetVertexSize() : 0;
-    geometry.topology = slot.geometry->m_primitiveTopology;
+    geometry.inputLayout = item.inputLayout;
+    geometry.vertexBuffer = item.geometry.m_vertexBuffer;
+    geometry.indexBuffer = item.geometry.m_indexBuffer;
+    geometry.stride = item.geometry.m_vertexDeceleration ? item.geometry.m_vertexDeceleration->GetVertexSize() : 0;
+    geometry.topology = item.geometry.m_primitiveTopology;
     stream.Write( geometry );
 
     PacketSetRenderState state{};
@@ -157,14 +141,14 @@ void StreamCompiler::Compile( DrawItemList items, const Camera* camera, RenderSt
 
     PacketDraw draw{};
     draw.header.type = PT_Draw;
-    draw.indexed = slot.geometry->m_indexBuffer != nullptr;
+    draw.indexed = item.geometry.m_indexBuffer != nullptr;
     if ( draw.indexed )
     {
-      draw.indexCount = slot.geometry->m_indexCount;
+      draw.indexCount = item.geometry.m_indexCount;
     }
     else
     {
-      draw.vertexCount = slot.geometry->m_vertexCount;
+      draw.vertexCount = item.geometry.m_vertexCount;
     }
     stream.Write( draw );
   }

@@ -1,7 +1,7 @@
 #ifndef NEBULAE_BETA_RENDERQUEUE_STREAMCOMPILER_H_
 #define NEBULAE_BETA_RENDERQUEUE_STREAMCOMPILER_H_
 
-#include <Nebulae/Beta/RenderQueue/DrawItemList.h>
+#include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 #include <Nebulae/Beta/RenderQueue/UniformProvider.h>
 #include <Nebulae/Alpha/RenderStream/RenderStream.h>
 
@@ -15,7 +15,8 @@ UniformProvider MakeCameraProvider( const Camera* camera );
 class StreamCompiler
 {
 public:
-  void Compile( DrawItemList items, const Camera* camera, RenderStream& stream );
+  /// Stable-sort the queue in place and replace the stream for this view.
+  void Compile( RenderQueue& items, const Camera* camera, RenderStream& stream );
 };
 } // namespace Nebulae
 

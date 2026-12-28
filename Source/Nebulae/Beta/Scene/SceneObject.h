@@ -3,7 +3,7 @@
 
 #include <Nebulae/Common/Common.h>
 #include <Nebulae/Beta/RenderQueue/UniformProvider.h>
-#include <Nebulae/Beta/RenderQueue/DrawItemList.h>
+#include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 #include <Nebulae/Beta/RenderQueue/SortKey.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
 
@@ -18,16 +18,6 @@ class Material;
 class InputLayout;
 class RenderSystem;
 class SceneNode;
-class Texture;
-
-struct SpriteFrameState
-{
-  Vector2 size;
-  Vector2 offset;
-  Vector2 minUv;
-  Vector2 maxUv;
-  const Texture* diffuseTexture = nullptr;
-};
 
 struct RenderSlot
 {
@@ -56,7 +46,6 @@ private:
   SceneNode* m_node;
   bool m_visible;
   std::vector<RenderSlot> m_slots;
-  SpriteFrameState m_spriteFrameState;
 
 public:
   explicit SceneObject( SceneNode* parent );
@@ -74,12 +63,14 @@ public:
   std::size_t AddSlot( const Material* material );
   std::size_t GetSlotCount() const;
   const RenderSlot& GetSlot( std::size_t index ) const;
-  SpriteFrameState& GetSpriteFrameState();
   void SetVisible( bool bVisible );
+  /// Replace or add a binding on every existing slot.
   void AddProvider( const std::string& key, UniformProvider provider );
+  /// Replace or add a binding only on the selected slot.
+  void SetSlotProvider( std::size_t slotIndex, const std::string& key, UniformProvider provider );
   void SetSlotGeometry( std::size_t slotIndex, std::unique_ptr<Geometry> geometry ); ///< The slot takes ownership.
   void SetSlotInputLayout( std::size_t slotIndex, InputLayout* inputLayout );
-  void EmitDrawItems( DrawItemList& items, int layer, int depth );
+  void EmitDrawItems( RenderQueue& items, int layer, int depth, const Matrix4* world = nullptr ) const;
 
 }; // SceneObject
 

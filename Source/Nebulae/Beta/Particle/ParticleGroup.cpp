@@ -16,6 +16,7 @@
 #include <Nebulae/Beta/Camera/Camera.h>
 #include <Nebulae/Beta/Material/Material.h>
 #include <Nebulae/Beta/Material/Pass.h>
+#include <Nebulae/Beta/RenderQueue/SortKey.h>
 #include <Nebulae/Beta/SpriteAtlas/SpriteAtlas.h>
 #include <Nebulae/Beta/SpriteAtlas/SpriteAtlasManager.h>
 
@@ -149,50 +150,8 @@ bool ParticleGroup::Load( File& is )
   m_template_life.SetConstant( json_cast_with_default<Real>( root["life"], 1.0f ) );
   m_template_scale.SetConstant( json_cast_with_default<Real>( root["scale"], 1.0f ) );
 
-  InitRenderPool();
 
   return true;
-}
-
-void ParticleGroup::InitRenderPool()
-{
-  const int capacity = m_pool.GetCapacity();
-  m_particleWorlds.resize( capacity );
-
-  m_objectPool.reserve( capacity );
-  for ( int i = 0; i < capacity; ++i )
-  {
-    auto obj = std::make_unique<SceneObject>( nullptr );
-    std::size_t slotIndex = obj->AddSlot( m_pMaterial );
-    auto geometry = std::make_unique<Geometry>();
-    geometry->m_vertexBuffer = m_pVertexBuffer;
-    geometry->m_vertexDeceleration = m_pVertexDecl.get();
-    geometry->m_vertexCount = 6;
-    geometry->m_primitiveTopology = OT_TRIANGLES;
-    obj->SetSlotGeometry( slotIndex, std::move( geometry ) );
-    obj->SetSlotInputLayout( slotIndex, m_pInputLayout );
-
-    // Capture stable pointers: m_particleWorlds[i] and m_pTexture never move after InitRenderPool.
-    Matrix4* worldPtr = &m_particleWorlds[i];
-    const SubTexture* tex = m_pTexture;
-    obj->AddProvider( "particle_world", [worldPtr]( UniformBinder& binder ) { binder.Set( "world", *worldPtr ); } );
-    obj->AddProvider( "particle_texture",
-                      [tex]( UniformBinder& binder )
-                      {
-                        Real textureWidth = static_cast<Real>( tex->GetWidth() );
-                        Vector2 size( textureWidth, static_cast<Real>( tex->GetHeight() ) );
-                        Vector2 offset( -0.5f * textureWidth, 0.0f );
-                        Vector2 minUv( tex->GetTexCoords()[0], tex->GetTexCoords()[1] );
-                        Vector2 maxUv( tex->GetTexCoords()[2], tex->GetTexCoords()[3] );
-                        binder.Set( "size", size );
-                        binder.Set( "offset", offset );
-                        binder.Set( "min_uv", minUv );
-                        binder.Set( "max_uv", maxUv );
-                        binder.SetTexture( "diffuseTexture", tex->GetTexture(), 0 );
-                      } );
-
-    m_objectPool.push_back( std::move( obj ) );
-  }
 }
 
 std::size_t ParticleGroup::GetParticleCount() const { return m_particles.size(); }
@@ -269,9 +228,9 @@ struct FarSortOrder
 };
 } // namespace
 
-void ParticleGroup::EmitDrawItems( DrawItemList& items, const Camera* camera )
+void ParticleGroup::EmitDrawItems( RenderQueue& items, const Camera* camera )
 {
-  if ( m_particles.empty() )
+  if ( m_particles.empty() || !m_pMaterial || !m_pTexture )
     return;
 
   // Sort far-to-near for correct transparency compositing.
@@ -295,7 +254,26 @@ void ParticleGroup::EmitDrawItems( DrawItemList& items, const Camera* camera )
       world *= view;
     }
 
-    m_particleWorlds[j] = world;
-    m_objectPool[j]->EmitDrawItems( items, 0, 0 );
+    for ( std::size_t i = 0; i < m_pMaterial->GetPassCount(); ++i )
+    {
+      DrawItem item;
+      item.pass = m_pMaterial->GetPass( i );
+      item.sortKey = MakeSortKey( item.pass, 0 );
+      item.submissionOrder = static_cast<int>( items.Size() );
+      item.geometry.m_vertexBuffer = m_pVertexBuffer;
+      item.geometry.m_vertexDeceleration = m_pVertexDecl.get();
+      item.geometry.m_vertexCount = 6;
+      item.geometry.m_primitiveTopology = OT_TRIANGLES;
+      item.inputLayout = m_pInputLayout;
+      item.world = world;
+      const auto* uv = m_pTexture->GetTexCoords();
+      const Real width = static_cast<Real>( m_pTexture->GetWidth() );
+      item.uniforms.Set( "size", Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) );
+      item.uniforms.Set( "offset", Vector2( -0.5f * width, 0.0f ) );
+      item.uniforms.Set( "min_uv", Vector2( uv[0], uv[1] ) );
+      item.uniforms.Set( "max_uv", Vector2( uv[2], uv[3] ) );
+      item.uniforms.SetTexture( "diffuseTexture", m_pTexture->GetTexture(), 0 );
+      items.Add( std::move( item ) );
+    }
   }
 }

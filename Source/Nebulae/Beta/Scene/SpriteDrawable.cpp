@@ -12,8 +12,32 @@
 
 namespace Nebulae::SpriteDrawable
 {
+struct FrameState
+{
+  Vector2 size;
+  Vector2 offset;
+  Vector2 minUv;
+  Vector2 maxUv;
+  const Texture* diffuseTexture = nullptr;
+};
+
 namespace
 {
+struct FrameProvider
+{
+  std::shared_ptr<FrameState> state;
+
+  void operator()( UniformBinder& binder ) const
+  {
+    binder.Set( "size", state->size );
+    binder.Set( "offset", state->offset );
+    binder.Set( "min_uv", state->minUv );
+    binder.Set( "max_uv", state->maxUv );
+    binder.SetTexture( "diffuseTexture", state->diffuseTexture, 0 );
+  }
+};
+
+
 float billboardVertices[] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
 
 // Shared by every sprite. Input layouts keep a pointer to the declaration they were created from and
@@ -30,9 +54,30 @@ VertexDeceleration* BillboardDeclaration()
 }
 } // namespace
 
-void Prepare( RenderSystem& renderer, Material& material, SceneObject& object )
+std::shared_ptr<FrameState> Prepare( RenderSystem& renderer, Material& material, SceneObject& object )
 {
-  if ( material.GetPassCount() > 0 && object.GetSlotCount() > 0 )
+  std::size_t index = 0;
+  while ( index < object.GetSlotCount() && object.GetSlot( index ).material != &material )
+  {
+    ++index;
+  }
+  if ( index == object.GetSlotCount() )
+  {
+    index = object.AddSlot( &material );
+  }
+
+  for ( const auto& entry : object.GetSlot( index ).providers )
+  {
+    if ( entry.first == "sprite_frame" )
+    {
+      if ( const auto* sprite = entry.second.target<FrameProvider>() )
+      {
+        return sprite->state;
+      }
+    }
+  }
+
+  if ( material.GetPassCount() > 0 )
   {
     HardwareBuffer* buffer = renderer.FindBufferByName( "billboardVertexBuffer" );
     if ( buffer == nullptr )
@@ -55,31 +100,26 @@ void Prepare( RenderSystem& renderer, Material& material, SceneObject& object )
     {
       inputLayout = renderer.CreateInputLayout( "", vertexDecl, vertexShader );
     }
-    object.SetSlotGeometry( 0, std::move( geometry ) );
-    object.SetSlotInputLayout( 0, inputLayout );
+    object.SetSlotGeometry( index, std::move( geometry ) );
+    object.SetSlotInputLayout( index, inputLayout );
   }
 
-  const auto* state = &object.GetSpriteFrameState();
-  object.AddProvider( "sprite_frame",
-                      [state]( UniformBinder& binder )
-                      {
-                        binder.Set( "size", state->size );
-                        binder.Set( "offset", state->offset );
-                        binder.Set( "min_uv", state->minUv );
-                        binder.Set( "max_uv", state->maxUv );
-                        binder.SetTexture( "diffuseTexture", state->diffuseTexture, 0 );
-                      } );
+  auto state = std::make_shared<FrameState>();
+  object.SetSlotProvider( index, "sprite_frame", FrameProvider{ state } );
+  return state;
 }
 
-void UpdateFrame( SpriteFrameState& state, const SubTexture& frame, int flags )
+bool UpdateFrame( FrameState& state, const SubTexture& frame, int flags )
 {
+  const bool firstValidFrame = state.diffuseTexture == nullptr;
   const auto* uv = frame.GetTexCoords();
   const bool flipX = ( flags & SAF_FLIPX ) != 0;
   const bool flipY = ( flags & SAF_FLIPY ) != 0;
-  state = { Vector2( static_cast<float>( frame.GetWidth() ), static_cast<float>( frame.GetHeight() ) ),
-            Vector2( 0.0f, 0.0f ),
-            Vector2( uv[flipX ? 2 : 0], uv[flipY ? 3 : 1] ),
-            Vector2( uv[flipX ? 0 : 2], uv[flipY ? 1 : 3] ),
-            frame.GetTexture() };
+  state.size = Vector2( static_cast<float>( frame.GetWidth() ), static_cast<float>( frame.GetHeight() ) );
+  state.offset = Vector2( 0.0f, 0.0f );
+  state.minUv = Vector2( uv[flipX ? 2 : 0], uv[flipY ? 3 : 1] );
+  state.maxUv = Vector2( uv[flipX ? 0 : 2], uv[flipY ? 1 : 3] );
+  state.diffuseTexture = frame.GetTexture();
+  return firstValidFrame;
 }
 } // namespace Nebulae::SpriteDrawable

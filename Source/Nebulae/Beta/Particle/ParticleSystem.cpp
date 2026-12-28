@@ -38,7 +38,7 @@ void ParticleSystem::Update( const uint64 elapsed )
   }
 }
 
-void ParticleSystem::EmitDrawItems( DrawItemList& items )
+void ParticleSystem::EmitDrawItems( RenderQueue& items )
 {
   if ( m_camera == nullptr ) return;
 
