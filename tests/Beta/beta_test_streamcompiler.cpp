@@ -1,4 +1,5 @@
 #include <Nebulae/Beta/RenderQueue/StreamCompiler.h>
+#include <Nebulae/Alpha/Shaders/ParameterBlock.h>
 #include <Nebulae/Beta/Material/Material.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
@@ -413,4 +414,36 @@ TEST( RenderQueue, SceneSubmissionAppendsToIndependentDrawsWithoutExecuting )
   compiler.Compile( queue, nullptr, stream );
   EXPECT_EQ( 2u, CountPackets( stream, PT_Draw ) );
   EXPECT_FLOAT_EQ( 2.0f, LastUniform( stream ) );
+}
+
+TEST( RenderQueue, ParameterSnapshotSurvivesUpdatesAndAllowsPerDrawOverrides )
+{
+  Material material( "defaults" );
+  auto* pass = material.CreatePass();
+  pass->SetUniformSchema( Schema() );
+  Drawable drawable;
+  RenderQueue queue;
+  DrawItem item;
+  item.pass = pass;
+  item.geometry = drawable.geometry;
+  item.inputLayout = &drawable.layout;
+  {
+    ParameterLayout layout;
+    auto key = layout.Add<float>( "value" );
+    ParameterBlock block( layout );
+    block.Set( key, 3.0f );
+    item.parameters = block.Snapshot();
+    queue.Add( item );
+    block.Set( key, 5.0f );
+  }
+  StreamCompiler compiler;
+  RenderStream stream;
+  compiler.Compile( queue, nullptr, stream );
+  EXPECT_FLOAT_EQ( 3.0f, LastUniform( stream ) );
+
+  item.uniforms.Set( "value", 7.0f );
+  queue.Add( item );
+  compiler.Compile( queue, nullptr, stream );
+  EXPECT_EQ( 2u, CountPackets( stream, PT_SetUniform ) );
+  EXPECT_FLOAT_EQ( 7.0f, LastUniform( stream ) );
 }

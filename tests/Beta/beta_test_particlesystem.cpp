@@ -261,6 +261,9 @@ TEST_F( ParticleSystemTest, EmittedParticlesCompileToDrawsWithBindingsAndTranspa
   DrawItemList items;
   system.EmitDrawItems( items );
   ASSERT_EQ( 2u, items.Size() );
+  ASSERT_NE( nullptr, items[0].parameters );
+  EXPECT_EQ( items[0].parameters, items[1].parameters );
+  EXPECT_TRUE( items[0].uniforms.GetBindings().empty() );
 
   RenderStream stream;
   StreamCompiler compiler;

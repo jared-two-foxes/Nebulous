@@ -28,9 +28,10 @@ Baseline at [be3cc4b](https://github.com/jared-two-foxes/Nebulous/commit/be3cc4b
 | --- | --- | --- |
 | [BOT-188](https://linear.app/twofoxes/issue/BOT-188) Uniform and packet sizes | Check count times element size and the aligned header plus payload before narrowing. A rejected write leaves earlier and subsequent packets readable. | Existing Alpha tests |
 | [BOT-189](https://linear.app/twofoxes/issue/BOT-189) AlphaQuad | Extend the existing checkerboard with a bounded run, exact frame count, orientation, sampler and shutdown checks. Preserve interactive use. | Can start alongside BOT-188 |
+| [BOT-193](https://linear.app/twofoxes/issue/BOT-193) Typed parameter blocks | Declare keys once, record Alpha packets, share particle defaults and retain direct rendering. | Start immediately alongside packet safety |
 | [BOT-190](https://linear.app/twofoxes/issue/BOT-190) Matrix arrays | Exercise two distinguishable matrices through reflection, binding, stream encoding and GL dispatch. Check names, counts, transpose convention and invalid inputs. | BOT-188 |
-| [BOT-191](https://linear.app/twofoxes/issue/BOT-191) AlphaCube | A procedural indexed cube exercises changing transforms, depth and winding at fixed frames. Keep the Application sample working. | BOT-189 and BOT-190 |
-| [BOT-192](https://linear.app/twofoxes/issue/BOT-192) Measurement | Compare equivalent direct and binder-prepared streams. Publish the baseline and decide whether a parameter block prototype is justified. | BOT-191 |
+| [BOT-191](https://linear.app/twofoxes/issue/BOT-191) AlphaCube | Use typed parameter keys for transform updates. A procedural indexed cube exercises changing transforms, depth and winding at fixed frames. Keep the Application sample working. | BOT-189, BOT-190 and BOT-193 |
+| [BOT-192](https://linear.app/twofoxes/issue/BOT-192) Measurement | Compare direct, binder and block paths with equivalent output. Record usability and performance findings to guide refinements. | BOT-191 |
 
 Run the existing baseline from the repository root.
 
@@ -41,7 +42,7 @@ bazel run //Samples/AlphaQuad:alpha_quad
 
 The second command needs a graphics session. AlphaCube and finite-frame controls are planned. Document their actual invocation when implemented. Keep the desktop OpenGL path working. Vulkan bring-up and platform-specific verification remain in BOT-99 through BOT-103.
 
-**Exit criteria.** Both samples build on supported Windows and Linux configurations, bounded checks pass, real graphics coverage and limitations are recorded, and the measurement report supports a decision. Report CPU preparation, encoding and submission separately with allocation counts, bytes and packet counts. Record the environment and compare equivalent output over at least 100 warmed-up frames. Avoid machine-dependent timing gates. This baseline cannot establish the cost of Beta callbacks or queue compilation.
+**Exit criteria.** Both samples build on supported Windows and Linux configurations, bounded checks pass, real graphics coverage and limitations are recorded, and the measurement report identifies follow-up improvements. Report CPU preparation, encoding and submission separately with allocation counts, bytes and packet counts. Record the environment and compare equivalent output over at least 100 warmed-up frames. Avoid machine-dependent timing gates. This baseline cannot establish the cost of Beta callbacks or queue compilation.
 
 ## Later candidates
 

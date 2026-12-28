@@ -1,6 +1,6 @@
 # Composable rendering in Nebulous
 
-**Status** — Design direction for review. The implementation baseline is [PR #25](https://github.com/jared-two-foxes/Nebulous/pull/25) at `6b736f2`. Proposed types and performance targets below are provisional.
+**Status** — The queue baseline is [PR #25](https://github.com/jared-two-foxes/Nebulous/pull/25). Alpha parameter blocks and particle defaults are implemented. Higher-level submission types and performance targets remain proposals.
 
 ## What an application should be able to choose
 
@@ -20,7 +20,7 @@ An unused feature should require no setup, per-instance storage or frame process
 
 ## How a frame works today
 
-1. [SceneGraph::Submit](../../Source/Nebulae/Beta/Scene/SceneGraph.cpp) appends visible objects and registered sources. [SceneObject](../../Source/Nebulae/Beta/Scene/SceneObject.cpp) expands each material into passes and runs slot providers for drawable items. [ParticleGroup](../../Source/Nebulae/Beta/Particle/ParticleGroup.cpp) writes items directly after sorting particles within the group.
+1. [SceneGraph::Submit](../../Source/Nebulae/Beta/Scene/SceneGraph.cpp) appends visible objects and registered sources. [SceneObject](../../Source/Nebulae/Beta/Scene/SceneObject.cpp) expands each material into passes and runs slot providers for drawable items. [ParticleGroup](../../Source/Nebulae/Beta/Particle/ParticleGroup.cpp) writes items directly after sorting particles within the group. All draws in one group submission share an appearance block.
 2. [RenderQueue](../../Source/Nebulae/Beta/RenderQueue/RenderQueue.h) stores [DrawItem](../../Source/Nebulae/Beta/RenderQueue/DrawItem.h) values. Each captures a geometry description, optional world matrix and uniform payloads. The queue can outlive the submitting scene object. The pass, declaration, layout, buffers and textures are borrowed and must remain valid through their use.
 3. [StreamCompiler](../../Source/Nebulae/Beta/RenderQueue/StreamCompiler.cpp) stable-sorts by layer and transparency. Equal keys retain insertion order. It reads the camera and pass at compilation, resolves names against the pass schema and emits complete state for each draw. Item values override world and camera defaults.
 4. Alpha executes the ordered [RenderStream](../../Source/Nebulae/Alpha/RenderStream/RenderStream.h). State commands affect subsequent draws. Reordering work belongs in the queue before encoding.
@@ -44,27 +44,42 @@ Use `RenderItem` as a working name for a submission. Keep `DrawItem` as the cand
 
 A scene adapter could traverse nodes and submit values. A camera helper could supply view and projection parameters. The queue should require neither. Keep convenience entry points such as `SceneGraph::Render` during migration.
 
-## Parameter blocks under investigation
+## Parameter blocks as a public Alpha interface
 
-A provider computes values. A block stores them. Separate these responsibilities so applications can supply existing data directly and still use procedural callbacks where useful.
+Declare inputs once and update them through typed keys. An application can use the same values with multiple programs without writing a callback, owning a scene object or learning the packet format. This interface is available independently of the benchmark results. [ParameterBlock.h](../../Source/Nebulae/Alpha/Shaders/ParameterBlock.h) defines the Alpha API.
 
-Current hotspot candidates include callback dispatch, [UniformBinder](../../Source/Nebulae/Alpha/Shaders/UniformBinder.h) payload vectors and the compiler's temporary map and payload copies. Particles already bypass provider callbacks yet still rebuild four vector bindings and a sampler per particle per pass. This gives us a way to isolate storage costs. No profile has established which cost dominates.
+### Prepare once
 
-Prototype three operations independently.
+The example assumes a reflected `UniformDefinitionMap schema` for the linked program. A shader with a different set of locations can use its own bindings with the same layout.
 
-1. **Prepare a layout.** Resolve names into typed identifiers, sizes, alignment and offsets. Validate type, array length and layout identity. Keep texture references distinct from numeric bytes.
-2. **Update a block.** Allocate storage during preparation. Write changed values in place using identifiers. A block is CPU-side data and does not imply a GPU uniform buffer.
-3. **Bind to a pass.** Map a layout to the reflected shader schema. Reuse mappings while the layout and shader remain compatible. Invalidate them when either changes. Preserve existing handling of absent or incompatible bindings and test diagnostics separately.
+```cpp
+ParameterLayout layout;
+auto world = layout.Add<Matrix4>( "world" );
+auto tint = layout.Add<Vector4>( "tint" );
+auto diffuse = layout.Add<Texture*>( "diffuseTexture" );
+ParameterBlock values( layout );
+ParameterBindings program( layout, schema );
+values.SetTexture( diffuse, texture, 0 );
+```
 
-### Example lifetime for a particle group
+### Update and record
 
-Before submission, the group updates its texture, UV bounds, size and offset. The queue captures those values once and returns a frame-local handle. Each particle submits the same quad and handle with its own transform. A later change to the group must leave earlier draws unchanged. Capture a new snapshot for subsequent submissions. Clearing the queue invalidates handles and permits storage reuse. Referenced textures still need to survive execution.
+```cpp
+values.Set( world, transform );
+values.Set( tint, colour );
+program.Write( values, stream );
+```
 
-View, material and instance blocks are useful conventions. Allow zero or more blocks and define precedence explicitly. A candidate rule is that the last compatible binding wins, preserving item overrides. Test sampler collisions and type mismatches before adopting the rule.
+Select the matching program before writing and issue the draw afterwards. Direct stream recording stays available. For a matrix array declare `auto bones = layout.Add<Matrix4>( "bones", 48 )` before creating the block and call `values.SetArray( bones, matrices, count )` with a valid count from 1 through 48. Check the device's uniform limits separately.
 
-### Decisions to make after prototyping
+- The first block or binding freezes the layout. Copies share its identity. A key from an unrelated layout is rejected even if the name matches. Prepare on one thread before sharing.
+- Numeric values are copied into preallocated CPU storage. Unset entries emit nothing. Callers must populate every value they depend on. Only single 2D samplers are supported for textures. Keep texture resources alive through execution.
+- Alpha checks names, types, locations and array capacities during binding preparation. Rebuild bindings after relinking. Invalid declarations, incompatible schemas and invalid writes raise exceptions. Writing snapshots numeric bytes into the stream.
+- Beta accepts a shared default block through `item.parameters = values.Snapshot()`. Capture once, then reuse the same snapshot for related items. Later edits cannot change that snapshot. Only compatible entries in the current pass participate. Camera, world and explicit per-draw values take precedence in that order. Existing providers still work.
+- The particle path builds one block per nonempty group submission, with size, offset, UV bounds and texture. Each draw keeps its own world matrix. The compiler still resolves names per draw and emits full packets. Sharing saves repeated construction at submission. The effect on total frame time is unmeasured.
 
-- Does an Alpha-only caller benefit from block storage and binding? Place the smallest reusable pieces in Alpha only if that use case holds. Keep direct stream writes available.
+### Remaining decisions
+
 - Can providers become optional adapters that populate blocks? Check invocation timing, pass-dependent values, wrapped sprite callbacks and animation playback before retiring any API.
 - Which snapshots should be copied, shared or versioned? Compare allocation cost, retained memory and mutation safety. Include the cost of validating stale handles.
 - Which relationships need separate build targets? Audit public includes and link dependencies alongside the scene, camera and particle examples.
@@ -73,7 +88,7 @@ View, material and instance blocks are useful conventions. Allow zero or more bl
 
 The [feature sample plan](../roadmap/samples-developer-experience.md) defines the first Alpha checks, dependencies and measurement criteria.
 
-Start with the existing path. Record the revision, compiler, build mode, hardware and workload. Warm up resource caches, reserve queue capacity and measure at least 100 steady-state frames. Report median and tail times for submission and compilation separately, allocations and bytes, peak transient memory, packet counts and stream size. Keep backend execution separate.
+Keep direct packets and the existing binder as comparison paths. Record the revision, compiler, build mode, hardware and workload. Warm up resource caches, reserve queue capacity and measure at least 100 steady-state frames. Report median and tail times for submission and compilation separately, allocations and bytes, peak transient memory, packet counts and stream size. Keep backend execution separate.
 
 | Workload | Question |
 | --- | --- |
@@ -85,6 +100,6 @@ Start with the existing path. Record the revision, compiler, build mode, hardwar
 
 Compare one change at a time against the same workload. Target zero heap allocations and name lookups for prepared parameter updates, and zero allocations for submission within reserved item and byte capacity. Track capacity growth separately. Treat these as targets until measured.
 
-Run `bazel test //tests:alpha_tests //tests:beta_tests --test_output=errors`. Extend [compiler tests](../../tests/Beta/beta_test_streamcompiler.cpp) for snapshot mutation, queue reuse, mixed producers, sort stability and scope precedence. Compare emitted values and rendered results, including transparent draws and animation across textures. Keep the existing path available until the replacement passes correctness checks and shows a measured benefit.
+Run `bazel test //tests:alpha_tests //tests:beta_tests --test_output=errors`. Extend [compiler tests](../../tests/Beta/beta_test_streamcompiler.cpp) for snapshot mutation, queue reuse, mixed producers, sort stability and scope precedence. Compare emitted values and rendered results, including transparent draws and animation across textures. Use the results to prioritise storage, lookup and compilation improvements. Preserve compatibility while consumers migrate.
 
 Introduce the submission API alongside existing producers, migrate one quad and one particle group, then assess scene integration. Defer batching, instancing and redundant state elimination to separate experiments. Follow the [rendering roadmap](../roadmap/rendering-sprite-overlay.md) and the [backend verification gates](vulkan-baseline.md).

@@ -4,6 +4,8 @@
 #include <Nebulae/Beta/Material/Pass.h>
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 
+#include <Nebulae/Alpha/Shaders/ParameterBlock.h>
+
 #include <map>
 #include <limits>
 #include <initializer_list>
@@ -27,16 +29,31 @@ struct Value
 {
   UniformType type;
   std::uint16_t count;
-  std::vector<std::uint8_t> bytes;
+  // The block and binders survive until EmitValues copies the packet.
+  std::span<const std::uint8_t> bytes;
   std::int32_t unit = 0;
   const Texture* texture = nullptr;
   bool sampler = false;
 };
 
 using Values = std::map<std::string, Value>;
-Values Resolve( std::initializer_list<const UniformBinder*> scopes, const UniformDefinitionMap& schema )
+Values Resolve( const ParameterBlock* parameters, std::initializer_list<const UniformBinder*> scopes,
+                const UniformDefinitionMap& schema )
 {
   Values values;
+  if ( parameters )
+  {
+    parameters->Visit( [&]( const ParameterBlock::View& value )
+    {
+      auto def = schema.find( value.name );
+      if ( def == schema.end() )
+        def = schema.find( value.name + "[0]" );
+      if ( def == schema.end() || def->second.type != value.type || def->second.arraySize < value.count )
+        return;
+      values[def->first] = { value.type, value.count, value.bytes, value.unit, value.texture,
+                             value.type == UT_SAMPLER2D };
+    } );
+  }
   for ( const auto* scope : scopes )
   {
     for ( const auto& binding : scope->GetBindings() )
@@ -119,7 +136,7 @@ void StreamCompiler::Compile( RenderQueue& items, const Camera* camera, RenderSt
     stream.Write( program );
 
     const auto& schema = item.pass->GetUniformSchema();
-    EmitValues( Resolve( { &scene, &nodeScope, &item.uniforms }, schema ), schema, stream );
+    EmitValues( Resolve( item.parameters.get(), { &scene, &nodeScope, &item.uniforms }, schema ), schema, stream );
 
     PacketSetGeometry geometry{};
     geometry.header.type = PT_SetGeometry;
