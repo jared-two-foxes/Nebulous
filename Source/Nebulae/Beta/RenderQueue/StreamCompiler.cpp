@@ -41,28 +41,29 @@ Values Resolve( const ParameterBlock* parameters, std::initializer_list<const Un
                 const UniformDefinitionMap& schema )
 {
   Values values;
+  // GL may reflect an array by its first element. Key every override by the reflected name.
+  const auto apply = [&]( const std::string& name, Value value )
+  {
+    auto def = schema.find( name );
+    if ( def == schema.end() )
+      def = schema.find( name + "[0]" );
+    if ( def != schema.end() && def->second.type == value.type && def->second.arraySize >= value.count )
+      values[def->first] = value;
+  };
+
   if ( parameters )
   {
     parameters->Visit( [&]( const ParameterBlock::View& value )
     {
-      auto def = schema.find( value.name );
-      if ( def == schema.end() )
-        def = schema.find( value.name + "[0]" );
-      if ( def == schema.end() || def->second.type != value.type || def->second.arraySize < value.count )
-        return;
-      values[def->first] = { value.type, value.count, value.bytes, value.unit, value.texture,
-                             value.type == UT_SAMPLER2D };
+      apply( value.name, { value.type, value.count, value.bytes, value.unit, value.texture,
+                           value.type == UT_SAMPLER2D } );
     } );
   }
   for ( const auto* scope : scopes )
   {
     for ( const auto& binding : scope->GetBindings() )
     {
-      auto def = schema.find( binding.name );
-      if ( def != schema.end() && def->second.type == binding.type )
-      {
-        values[binding.name] = { binding.type, binding.arraySize, binding.payload };
-      }
+      apply( binding.name, { binding.type, binding.arraySize, binding.payload } );
     }
     for ( const auto& binding : scope->GetSamplerBindings() )
     {
