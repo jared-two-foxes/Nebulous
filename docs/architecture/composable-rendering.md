@@ -71,6 +71,8 @@ View, material and instance blocks are useful conventions. Allow zero or more bl
 
 ## Verification and rollout
 
+The [feature sample plan](../roadmap/samples-developer-experience.md) defines the first Alpha checks, dependencies and measurement criteria.
+
 Start with the existing path. Record the revision, compiler, build mode, hardware and workload. Warm up resource caches, reserve queue capacity and measure at least 100 steady-state frames. Report median and tail times for submission and compilation separately, allocations and bytes, peak transient memory, packet counts and stream size. Keep backend execution separate.
 
 | Workload | Question |
