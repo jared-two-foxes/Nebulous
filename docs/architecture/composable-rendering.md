@@ -59,7 +59,7 @@ auto tint = layout.Add<Vector4>( "tint" );
 auto diffuse = layout.Add<Texture*>( "diffuseTexture" );
 ParameterBlock values( layout );
 ParameterBindings program( layout, schema );
-values.SetTexture( diffuse, texture, 0 );
+values.Set( diffuse, texture );
 ```
 
 ### Update and record
@@ -70,10 +70,12 @@ values.Set( tint, colour );
 program.Write( values, stream );
 ```
 
-Select the matching program before writing and issue the draw afterwards. Direct stream recording stays available. For a matrix array declare `auto bones = layout.Add<Matrix4>( "bones", 48 )` before creating the block and call `values.SetArray( bones, matrices, count )` with a valid count from 1 through 48. Check the device's uniform limits separately.
+Select the matching program before writing and issue the draw afterwards. Direct stream recording stays available. For a matrix array declare `auto bones = layout.Add<Matrix4>( "bones", 48 )` before creating the block and call `values.SetArray( bones, matrices )` with exactly 48 matrices. The layout owns the count. A shorter or longer write throws and preserves the previous value. Check the device's uniform limits separately.
 
 - The first block or binding freezes the layout. Copies share its identity. Adding entries or preparing bindings or blocks from a moved-from layout throws `std::logic_error`. A key from an unrelated layout is rejected even if the name matches. Prepare on one thread before sharing.
-- Numeric values are copied into preallocated CPU storage. Unset entries emit nothing. Callers must populate every value they depend on. Only single 2D samplers are supported for textures. Keep texture resources alive through execution.
+- Each block copies the layout’s initial bytes. Numeric entries start at zero and resource references start at null. Every entry participates, so use a smaller layout to override only selected parameters.
+- Texture references share the same storage as numeric values. Only single 2D samplers are supported. Set each texture before drawing and keep it alive through execution. GL skips a null reference and can leave a previous texture bound.
+- Bindings assign consecutive texture units in sampler declaration order, starting at zero. Alpha callers can reserve earlier units with `ParameterBindings program( layout, schema, firstTextureUnit )`. Beta starts at zero.
 - Alpha and Beta try the exact reflected name first, then the alternate spelling `bones` or `bones[0]`. Declaring both names in a layout is an error.
 - Alpha checks names, types, locations and array capacities during binding preparation. Rebuild bindings after relinking. Invalid declarations, incompatible schemas and invalid writes raise exceptions. Writing snapshots numeric bytes into the stream.
 - Beta accepts a shared default block through `item.parameters = values.Snapshot()`. Capture once, then reuse the same snapshot for related items. Only `ParameterSnapshot` handles can be queued. An lvalue snapshot copies the values, while `std::move(values).Snapshot()` transfers storage. Later edits cannot change that snapshot. Only compatible entries in the current pass participate. Camera, world and explicit per-draw values take precedence in that order. An array override must cover at least the number of elements already supplied by a lower scope and fit the reflected capacity. A shorter override is ignored in full, so the complete default is uploaded even after a different preceding draw.

@@ -9,6 +9,7 @@
 #include <memory>
 #include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 namespace Nebulae
@@ -26,12 +27,13 @@ class ParameterLayout
     std::string name;
     UniformType type;
     std::size_t offset;
-    std::size_t capacity;
+    std::size_t size;
+    std::uint16_t count;
   };
   struct Data
   {
     std::vector<Entry> entries;
-    std::size_t bytes = 0;
+    std::vector<std::uint8_t> defaults;
     bool frozen = false;
   };
   std::shared_ptr<Data> m_data = std::make_shared<Data>();
@@ -54,26 +56,32 @@ public:
     Key( const std::shared_ptr<Data>& data, std::size_t i ) : owner( data ), index( i ) {}
   };
 
-  template <typename T> Key<T> Add( const std::string& name, std::size_t capacity = 1 )
+  template <typename T> Key<T> Add( const std::string& name, std::size_t count = 1 )
   {
     constexpr auto type = UniformTypeTraits<T>::value;
-    constexpr bool texture = type == UT_SAMPLER2D;
-    constexpr auto stride = GetUniformPayloadBytes( type, 1 );
-    static_assert( texture || sizeof( T ) == stride );
+    constexpr auto stride = sizeof( T );
+    static_assert( std::is_pointer_v<T> || stride == GetUniformPayloadBytes( type, 1 ) );
     if ( !m_data || m_data->frozen )
       throw std::logic_error( "Parameter layout is frozen or moved from" );
     // The packet header stores the complete four-byte-aligned length in 16 bits.
     constexpr std::size_t maxPacket = UINT16_MAX & ~std::size_t{ 3 };
-    if ( name.empty() || !capacity || ( texture && capacity != 1 ) ||
-         capacity > ( maxPacket - sizeof( PacketSetUniform ) ) / stride )
-      throw std::invalid_argument( "Invalid parameter name or capacity" );
+    if ( name.empty() || !count || ( std::is_pointer_v<T> && count != 1 ) ||
+         count > ( maxPacket - sizeof( PacketSetUniform ) ) / stride )
+      throw std::invalid_argument( "Invalid parameter name or count" );
     for ( const auto& entry : m_data->entries )
       if ( UniformBaseName( entry.name ) == UniformBaseName( name ) )
         throw std::invalid_argument( "Duplicate parameter " + name );
 
-    m_data->entries.push_back( { name, type, m_data->bytes, capacity } );
-    if ( !texture )
-      m_data->bytes += stride * capacity;
+    const auto size = stride * count;
+    const auto offset = m_data->defaults.size();
+    m_data->defaults.resize( offset + size );
+    if constexpr ( std::is_pointer_v<T> )
+    {
+      // A null pointer need not have an all-zero representation.
+      const std::remove_pointer_t<T>* empty = nullptr;
+      std::memcpy( m_data->defaults.data() + offset, &empty, sizeof( empty ) );
+    }
+    m_data->entries.push_back( { name, type, offset, size, static_cast<std::uint16_t>( count ) } );
     return Key<T>( m_data, m_data->entries.size() - 1 );
   }
 };
@@ -82,48 +90,35 @@ public:
 class ParameterBlock
 {
   friend class ParameterBindings;
-  struct Value
-  {
-    std::uint16_t count = 0;
-    const Texture* texture = nullptr;
-    std::int32_t unit = 0;
-  };
   std::shared_ptr<const ParameterLayout::Data> m_layout;
   std::vector<std::uint8_t> m_bytes;
-  std::vector<Value> m_values;
 
-  template <typename T> void Check( const ParameterLayout::Key<T>& key ) const
-  {
-    if ( !m_layout || key.owner.lock() != m_layout )
-      throw std::invalid_argument( "Parameter belongs to another layout" );
-  }
+  // Resources are borrowed as pointers to const objects.
+  template <typename T>
+  using Stored = std::conditional_t<std::is_pointer_v<T>, const std::remove_pointer_t<T>*, T>;
 
 public:
   explicit ParameterBlock( const ParameterLayout& layout )
-    : m_layout( layout.Freeze() ), m_bytes( m_layout->bytes ), m_values( m_layout->entries.size() ) {}
+    : m_layout( layout.Freeze() ), m_bytes( m_layout->defaults ) {}
 
-  template <typename T> void Set( const ParameterLayout::Key<T>& key, const T& value )
+  template <typename T> void Set( const ParameterLayout::Key<T>& key, const Stored<T>& value )
   {
     SetArray( key, &value, 1 );
   }
 
-  template <typename T> void SetArray( const ParameterLayout::Key<T>& key, const T* values, std::size_t count )
+  template <typename T> void SetArray( const ParameterLayout::Key<T>& key, const Stored<T>* values, std::size_t count )
   {
-    static_assert( UniformTypeTraits<T>::value != UT_SAMPLER2D, "Use SetTexture for samplers" );
-    Check( key );
+    if ( !m_layout || key.owner.lock() != m_layout )
+      throw std::invalid_argument( "Parameter belongs to another layout" );
     const auto& entry = m_layout->entries[key.index];
-    if ( !values || !count || count > entry.capacity )
-      throw std::invalid_argument( "Invalid parameter array" );
-    std::memcpy( m_bytes.data() + entry.offset, values, count * sizeof( T ) );
-    m_values[key.index].count = static_cast<std::uint16_t>( count );
+    if ( !values || count != entry.count )
+      throw std::invalid_argument( "Parameter write must match the declared element count" );
+    std::memcpy( m_bytes.data() + entry.offset, values, entry.size );
   }
 
-  void SetTexture( const ParameterLayout::Key<Texture*>& key, const Texture* texture, std::int32_t unit = 0 )
+  template <typename T> void SetArray( const ParameterLayout::Key<T>& key, std::span<const Stored<T>> values )
   {
-    Check( key );
-    if ( unit < 0 )
-      throw std::invalid_argument( "Invalid texture unit" );
-    m_values[key.index] = { 1, texture, unit };
+    SetArray( key, values.data(), values.size() );
   }
 
   ParameterSnapshot Snapshot() const & { return ParameterSnapshot( std::make_shared<const ParameterBlock>( *this ) ); }
@@ -137,23 +132,14 @@ public:
     UniformType type;
     std::uint16_t count;
     std::span<const std::uint8_t> bytes;
-    const Texture* texture;
-    std::int32_t unit;
   };
 
-  // Only populated entries participate in scope resolution.
   template <typename Visitor> void Visit( Visitor&& visit ) const
   {
-    for ( std::size_t i = 0; i < m_values.size(); ++i )
+    for ( std::size_t i = 0; i < m_layout->entries.size(); ++i )
     {
-      const auto& value = m_values[i];
-      if ( !value.count )
-        continue;
       const auto& entry = m_layout->entries[i];
-      std::span<const std::uint8_t> bytes;
-      if ( entry.type != UT_SAMPLER2D )
-        bytes = { m_bytes.data() + entry.offset, GetUniformPayloadBytes( entry.type, value.count ) };
-      visit( View{ i, entry.name, entry.type, value.count, bytes, value.texture, value.unit } );
+      visit( View{ i, entry.name, entry.type, entry.count, { m_bytes.data() + entry.offset, entry.size } } );
     }
   }
 };
@@ -163,9 +149,12 @@ class ParameterBindings
 {
   std::shared_ptr<const ParameterLayout::Data> m_layout;
   std::vector<std::int32_t> m_locations;
+  std::int32_t m_firstTextureUnit;
 
 public:
-  ParameterBindings( const ParameterLayout& layout, const UniformDefinitionMap& schema );
+  ParameterBindings( const ParameterLayout& layout, const UniformDefinitionMap& schema,
+                     std::int32_t firstTextureUnit = 0 );
+  static const Texture* ReadTexture( const ParameterBlock::View& value );
   void Write( const ParameterBlock& block, RenderStream& stream ) const;
 };
 } // namespace Nebulae

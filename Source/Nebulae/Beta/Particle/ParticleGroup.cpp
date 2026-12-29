@@ -253,7 +253,7 @@ void ParticleGroup::EmitDrawItems( RenderQueue& items, const Camera* camera )
   appearance.Set( keys.offset, Vector2( -0.5f * width, 0.0f ) );
   appearance.Set( keys.minUv, Vector2( uv[0], uv[1] ) );
   appearance.Set( keys.maxUv, Vector2( uv[2], uv[3] ) );
-  appearance.SetTexture( keys.texture, m_pTexture->GetTexture() );
+  appearance.Set( keys.texture, m_pTexture->GetTexture() );
 
   const auto snapshot = std::move( appearance ).Snapshot();
 

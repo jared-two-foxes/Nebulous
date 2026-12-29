@@ -56,10 +56,13 @@ Values Resolve( const ParameterBlock* parameters, std::initializer_list<const Un
 
   if ( parameters )
   {
+    std::int32_t nextUnit = 0;
     parameters->Visit( [&]( const ParameterBlock::View& value )
     {
-      apply( value.name, { value.type, value.count, value.bytes, value.unit, value.texture,
-                           value.type == UT_SAMPLER2D } );
+      if ( value.type == UT_SAMPLER2D )
+        apply( value.name, { value.type, value.count, {}, nextUnit++, ParameterBindings::ReadTexture( value ), true } );
+      else
+        apply( value.name, { value.type, value.count, value.bytes } );
     } );
   }
   for ( const auto* scope : scopes )
