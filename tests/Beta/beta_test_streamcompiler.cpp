@@ -1,4 +1,5 @@
 #include <Nebulae/Beta/RenderQueue/StreamCompiler.h>
+#include <Nebulae/Alpha/Shaders/ParameterBlock.h>
 #include <Nebulae/Beta/Material/Material.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
@@ -413,4 +414,111 @@ TEST( RenderQueue, SceneSubmissionAppendsToIndependentDrawsWithoutExecuting )
   compiler.Compile( queue, nullptr, stream );
   EXPECT_EQ( 2u, CountPackets( stream, PT_Draw ) );
   EXPECT_FLOAT_EQ( 2.0f, LastUniform( stream ) );
+}
+
+TEST( RenderQueue, ParameterSnapshotSurvivesUpdatesAndAllowsPerDrawOverrides )
+{
+  Material material( "defaults" );
+  auto* pass = material.CreatePass();
+  pass->SetUniformSchema( Schema() );
+  Drawable drawable;
+  RenderQueue queue;
+  DrawItem item;
+  item.pass = pass;
+  item.geometry = drawable.geometry;
+  item.inputLayout = &drawable.layout;
+  {
+    ParameterLayout layout;
+    auto key = layout.Add<float>( "value" );
+    ParameterBlock block( layout );
+    block.Set( key, 3.0f );
+    item.parameters = block.Snapshot();
+    queue.Add( item );
+    block.Set( key, 5.0f );
+  }
+  StreamCompiler compiler;
+  RenderStream stream;
+  compiler.Compile( queue, nullptr, stream );
+  EXPECT_FLOAT_EQ( 3.0f, LastUniform( stream ) );
+
+  item.uniforms.Set( "value", 7.0f );
+  queue.Add( item );
+  compiler.Compile( queue, nullptr, stream );
+  EXPECT_EQ( 2u, CountPackets( stream, PT_SetUniform ) );
+  EXPECT_FLOAT_EQ( 7.0f, LastUniform( stream ) );
+}
+
+static_assert( !std::is_assignable_v<decltype( DrawItem::parameters )&, std::shared_ptr<ParameterBlock>> );
+
+TEST( StreamCompiler, ArrayAliasesOverrideDefaultsOnlyWithACompleteUpload )
+{
+  for ( const std::string reflected : { "bones", "bones[0]" } )
+  {
+    SCOPED_TRACE( reflected );
+    const std::string alias = reflected == "bones" ? "bones[0]" : "bones";
+    Material material( "skinned" );
+    auto* pass = material.CreatePass();
+    UniformDefinitionMap schema;
+    auto& bones = schema[reflected];
+    bones.type = UT_MATRIX_4X4;
+    bones.logicalIndex = 5;
+    bones.arraySize = 2;
+    pass->SetUniformSchema( schema );
+
+    Matrix4 palette[2];
+    palette[0].SetIdentity();
+    palette[1].SetIdentity();
+    ParameterLayout layout;
+    const auto key = layout.Add<Matrix4>( alias, 2 );
+    ParameterBlock defaults( layout );
+    defaults.SetArray( key, palette, 2 );
+
+    Drawable drawable;
+    DrawItem item;
+    item.pass = pass;
+    item.geometry = drawable.geometry;
+    item.inputLayout = &drawable.layout;
+    item.parameters = defaults.Snapshot();
+    Matrix4 overrides[] = { palette[0], palette[1] };
+    overrides[0][3] = 7.0f;
+    overrides[1][7] = 13.0f;
+
+    RenderQueue queue;
+    item.uniforms.SetSchema( &schema );
+    item.uniforms.SetArray( alias, overrides, 2 );
+    queue.Add( item );
+    // A shorter override must preserve both defaults, including the second matrix.
+    item.uniforms.SetArray( alias, overrides, 1 );
+    queue.Add( item );
+
+    RenderStream stream;
+    StreamCompiler compiler;
+    compiler.Compile( queue, nullptr, stream );
+    ASSERT_EQ( 2u, CountPackets( stream, PT_SetUniform ) );
+    int draws = 0;
+    int uploads = 0;
+    for ( std::size_t offset = 0; offset < stream.Size(); )
+    {
+      PacketHeader header;
+      std::memcpy( &header, stream.Data() + offset, sizeof( header ) );
+      ASSERT_GT( header.size, 0 );
+      ASSERT_LE( header.size, stream.Size() - offset );
+      if ( header.type == PT_SetUniform )
+      {
+        PacketSetUniform packet;
+        ASSERT_GE( header.size, sizeof( packet ) + sizeof( palette ) );
+        std::memcpy( &packet, stream.Data() + offset, sizeof( packet ) );
+        EXPECT_EQ( 5, packet.write.gpuLocation );
+        EXPECT_EQ( 2, packet.write.arraySize );
+        EXPECT_EQ( sizeof( palette ), packet.write.payloadBytes );
+        const auto* expected = draws == 0 ? overrides : palette;
+        EXPECT_EQ( 0, std::memcmp( expected, stream.Data() + offset + sizeof( packet ), sizeof( palette ) ) );
+        ++uploads;
+      }
+      if ( header.type == PT_Draw )
+        EXPECT_EQ( ++draws, uploads );
+      offset += header.size;
+    }
+    EXPECT_EQ( 2, draws );
+  }
 }

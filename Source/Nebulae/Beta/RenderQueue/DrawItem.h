@@ -3,6 +3,7 @@
 
 #include <Nebulae/Alpha/Shaders/UniformBinder.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
+#include <Nebulae/Alpha/Shaders/ParameterSnapshot.h>
 #include <optional>
 
 namespace Nebulae
@@ -21,6 +22,8 @@ struct DrawItem
   InputLayout* inputLayout = nullptr;
   std::optional<Matrix4> world;
   UniformBinder uniforms;
+  // Shared immutable defaults. Explicit per-draw uniforms take precedence.
+  ParameterSnapshot parameters;
 
   bool IsDrawable() const
   {

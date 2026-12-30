@@ -4,6 +4,8 @@
 #include <Nebulae/Beta/Material/Pass.h>
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 
+#include <Nebulae/Alpha/Shaders/ParameterBlock.h>
+
 #include <map>
 #include <limits>
 #include <initializer_list>
@@ -26,26 +28,48 @@ namespace
 struct Value
 {
   UniformType type;
-  std::uint16_t count;
-  std::vector<std::uint8_t> bytes;
+  std::uint16_t count = 0;
+  // The block and binders survive until EmitValues copies the packet.
+  std::span<const std::uint8_t> bytes;
   std::int32_t unit = 0;
   const Texture* texture = nullptr;
   bool sampler = false;
 };
 
 using Values = std::map<std::string, Value>;
-Values Resolve( std::initializer_list<const UniformBinder*> scopes, const UniformDefinitionMap& schema )
+Values Resolve( const ParameterBlock* parameters, std::initializer_list<const UniformBinder*> scopes,
+                const UniformDefinitionMap& schema )
 {
   Values values;
+  // GL may reflect an array by its first element. Key every override by the reflected name.
+  const auto apply = [&]( const std::string& name, Value value )
+  {
+    const auto def = FindUniformDefinition( schema, name );
+    if ( def == schema.end() || def->second.type != value.type || def->second.arraySize < value.count )
+      return;
+
+    // A partial upload leaves the previous draw's tail in GL. Keep the complete lower scope.
+    auto& current = values[def->first];
+    if ( value.count >= current.count )
+      current = value;
+  };
+
+  if ( parameters )
+  {
+    std::int32_t nextUnit = 0;
+    parameters->Visit( [&]( const ParameterBlock::View& value )
+    {
+      if ( value.type == UT_SAMPLER2D )
+        apply( value.name, { value.type, value.count, {}, nextUnit++, ParameterBindings::ReadTexture( value ), true } );
+      else
+        apply( value.name, { value.type, value.count, value.bytes } );
+    } );
+  }
   for ( const auto* scope : scopes )
   {
     for ( const auto& binding : scope->GetBindings() )
     {
-      auto def = schema.find( binding.name );
-      if ( def != schema.end() && def->second.type == binding.type )
-      {
-        values[binding.name] = { binding.type, binding.arraySize, binding.payload };
-      }
+      apply( binding.name, { binding.type, binding.arraySize, binding.payload } );
     }
     for ( const auto& binding : scope->GetSamplerBindings() )
     {
@@ -119,7 +143,7 @@ void StreamCompiler::Compile( RenderQueue& items, const Camera* camera, RenderSt
     stream.Write( program );
 
     const auto& schema = item.pass->GetUniformSchema();
-    EmitValues( Resolve( { &scene, &nodeScope, &item.uniforms }, schema ), schema, stream );
+    EmitValues( Resolve( item.parameters.get(), { &scene, &nodeScope, &item.uniforms }, schema ), schema, stream );
 
     PacketSetGeometry geometry{};
     geometry.header.type = PT_SetGeometry;

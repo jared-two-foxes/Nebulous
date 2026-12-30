@@ -255,12 +255,23 @@ TEST_F( ParticleSystemTest, EmittedParticlesCompileToDrawsWithBindingsAndTranspa
   ASSERT_NE( nullptr, system.CreateEmitter( "emitter.json" ) );
   system.m_emitters.front()->Start();
   system.Update( 0 );
+  ASSERT_EQ( 1u, system.m_groups.size() );
+  auto& group = *system.m_groups.front();
+  ASSERT_EQ( 2u, group.m_particles.size() );
+  group.m_screenAlignment = ParticleGroup::Velocity;
+  group.m_particles[0]->m_position = Vector4( 1, 2, -3, 1 );
+  group.m_particles[1]->m_position = Vector4( 4, 5, -6, 1 );
   Camera camera;
+  camera.SetPosition( Vector4( 0, 0, 0, 1 ) );
+  camera.SetLookAt( Vector4( 0, 0, -1, 1 ) );
   system.SetCamera( &camera );
 
   DrawItemList items;
   system.EmitDrawItems( items );
   ASSERT_EQ( 2u, items.Size() );
+  ASSERT_NE( nullptr, items[0].parameters.get() );
+  EXPECT_EQ( items[0].parameters.get(), items[1].parameters.get() );
+  EXPECT_TRUE( items[0].uniforms.GetBindings().empty() );
 
   RenderStream stream;
   StreamCompiler compiler;
@@ -274,14 +285,57 @@ TEST_F( ParticleSystemTest, EmittedParticlesCompileToDrawsWithBindingsAndTranspa
   EXPECT_EQ( 14u, CountPackets( stream, PT_SetUniform ) );
   EXPECT_EQ( 2u, CountPackets( stream, PT_SetSampler ) );
 
+  const Matrix4 worlds[] = { MatrixMakeTranslation( 4, 5, -6 ), MatrixMakeTranslation( 1, 2, -3 ) };
+  const Vector2 appearance[] = { { 8, 8 }, { -4, 0 }, { 0, 0 }, { 1, 1 } };
+  unsigned seen = 0;
   std::size_t drawsSeen = 0;
   std::size_t statesSeen = 0;
   for ( std::size_t offset = 0; offset < stream.Size(); )
   {
     PacketHeader header;
     std::memcpy( &header, stream.Data() + offset, sizeof( header ) );
-    if ( header.type == PT_Draw )
+    ASSERT_GT( header.size, 0 );
+    ASSERT_LE( header.size, stream.Size() - offset );
+    if ( header.type == PT_SetUniform )
     {
+      PacketSetUniform packet;
+      ASSERT_GE( header.size, sizeof( packet ) );
+      std::memcpy( &packet, stream.Data() + offset, sizeof( packet ) );
+      const auto location = packet.write.gpuLocation;
+      ASSERT_GE( location, 0 );
+      ASSERT_LE( location, 6 );
+      seen |= 1u << location;
+      const auto* payload = stream.Data() + offset + sizeof( packet );
+      if ( location == 2 )
+      {
+        ASSERT_LT( drawsSeen, 2u );
+        Matrix4 world;
+        ASSERT_GE( header.size, sizeof( packet ) + sizeof( world ) );
+        std::memcpy( &world, payload, sizeof( world ) );
+        EXPECT_EQ( worlds[drawsSeen], world );
+      }
+      else if ( location >= 3 )
+      {
+        Vector2 value;
+        ASSERT_GE( header.size, sizeof( packet ) + sizeof( value ) );
+        std::memcpy( &value, payload, sizeof( value ) );
+        EXPECT_EQ( appearance[location - 3], value );
+      }
+    }
+    else if ( header.type == PT_SetSampler )
+    {
+      PacketSetSampler sampler;
+      ASSERT_GE( header.size, sizeof( sampler ) );
+      std::memcpy( &sampler, stream.Data() + offset, sizeof( sampler ) );
+      EXPECT_EQ( 7, sampler.write.gpuLocation );
+      EXPECT_EQ( 0, sampler.write.unit );
+      EXPECT_EQ( group.m_pTexture->GetTexture(), sampler.write.tex );
+      seen |= 1u << 7;
+    }
+    else if ( header.type == PT_Draw )
+    {
+      EXPECT_EQ( 0xffu, seen );
+      seen = 0;
       PacketDraw draw;
       std::memcpy( &draw, stream.Data() + offset, sizeof( draw ) );
       EXPECT_FALSE( draw.indexed );

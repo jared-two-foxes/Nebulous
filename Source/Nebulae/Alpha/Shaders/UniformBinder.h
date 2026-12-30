@@ -4,7 +4,7 @@
 #include <Nebulae/Common/Common.h>
 #include <Nebulae/Alpha/Shaders/UniformType.h>
 #include <Nebulae/Alpha/Shaders/UniformTypeTraits.h>
-#include <Nebulae/Alpha/Shaders/UniformDefinition.h>
+#include <Nebulae/Alpha/Shaders/UniformLookup.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
 
 #include <cstdint>
@@ -129,7 +129,7 @@ private:
       return true;
     }
 
-    auto it = m_schema->find( name );
+    auto it = FindUniformDefinition( *m_schema, name );
     if ( it == m_schema->end() )
     {
       return false; // unknown name

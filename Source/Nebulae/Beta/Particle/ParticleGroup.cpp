@@ -1,5 +1,6 @@
 
 #include "ParticleGroup.h"
+#include <Nebulae/Alpha/Shaders/ParameterBlock.h>
 #include "Particle.h"
 #include "ParticleEmitter.h"
 
@@ -233,6 +234,29 @@ void ParticleGroup::EmitDrawItems( RenderQueue& items, const Camera* camera )
   if ( m_particles.empty() || !m_pMaterial || !m_pTexture )
     return;
 
+  // Capture the appearance once for this submission, including atlas changes.
+  struct Appearance
+  {
+    ParameterLayout layout;
+    ParameterLayout::Key<Vector2> size = layout.Add<Vector2>( "size" );
+    ParameterLayout::Key<Vector2> offset = layout.Add<Vector2>( "offset" );
+    ParameterLayout::Key<Vector2> minUv = layout.Add<Vector2>( "min_uv" );
+    ParameterLayout::Key<Vector2> maxUv = layout.Add<Vector2>( "max_uv" );
+    ParameterLayout::Key<Texture*> texture = layout.Add<Texture*>( "diffuseTexture" );
+    ParameterBlock defaults{ layout };
+  };
+  static const Appearance keys;
+  auto appearance = keys.defaults;
+  const auto* uv = m_pTexture->GetTexCoords();
+  const Real width = static_cast<Real>( m_pTexture->GetWidth() );
+  appearance.Set( keys.size, Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) );
+  appearance.Set( keys.offset, Vector2( -0.5f * width, 0.0f ) );
+  appearance.Set( keys.minUv, Vector2( uv[0], uv[1] ) );
+  appearance.Set( keys.maxUv, Vector2( uv[2], uv[3] ) );
+  appearance.Set( keys.texture, m_pTexture->GetTexture() );
+
+  const auto snapshot = std::move( appearance ).Snapshot();
+
   // Sort far-to-near for correct transparency compositing.
   std::sort( m_particles.begin(), m_particles.end(), FarSortOrder( camera ) );
 
@@ -266,13 +290,7 @@ void ParticleGroup::EmitDrawItems( RenderQueue& items, const Camera* camera )
       item.geometry.m_primitiveTopology = OT_TRIANGLES;
       item.inputLayout = m_pInputLayout;
       item.world = world;
-      const auto* uv = m_pTexture->GetTexCoords();
-      const Real width = static_cast<Real>( m_pTexture->GetWidth() );
-      item.uniforms.Set( "size", Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) );
-      item.uniforms.Set( "offset", Vector2( -0.5f * width, 0.0f ) );
-      item.uniforms.Set( "min_uv", Vector2( uv[0], uv[1] ) );
-      item.uniforms.Set( "max_uv", Vector2( uv[2], uv[3] ) );
-      item.uniforms.SetTexture( "diffuseTexture", m_pTexture->GetTexture(), 0 );
+      item.parameters = snapshot;
       items.Add( std::move( item ) );
     }
   }
