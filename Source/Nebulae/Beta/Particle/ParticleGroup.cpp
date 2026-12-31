@@ -249,11 +249,13 @@ void ParticleGroup::EmitDrawItems( RenderQueue& items, const Camera* camera )
   auto appearance = keys.defaults;
   const auto* uv = m_pTexture->GetTexCoords();
   const Real width = static_cast<Real>( m_pTexture->GetWidth() );
-  appearance.Set( keys.size, Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) );
-  appearance.Set( keys.offset, Vector2( -0.5f * width, 0.0f ) );
-  appearance.Set( keys.minUv, Vector2( uv[0], uv[1] ) );
-  appearance.Set( keys.maxUv, Vector2( uv[2], uv[3] ) );
-  appearance.Set( keys.texture, m_pTexture->GetTexture() );
+  // Draw nothing rather than submit particles with a partial appearance.
+  if ( !appearance.Set( keys.size, Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) ) ||
+       !appearance.Set( keys.offset, Vector2( -0.5f * width, 0.0f ) ) ||
+       !appearance.Set( keys.minUv, Vector2( uv[0], uv[1] ) ) ||
+       !appearance.Set( keys.maxUv, Vector2( uv[2], uv[3] ) ) ||
+       !appearance.Set( keys.texture, m_pTexture->GetTexture() ) )
+    return;
 
   const auto snapshot = std::move( appearance ).Snapshot();
 

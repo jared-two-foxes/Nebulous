@@ -74,33 +74,115 @@ TEST( ParameterBlock, WritesMatrixArraysAndSamplers )
   EXPECT_EQ( 3, sampler.write.unit );
 }
 
+std::size_t EntryCount( const ParameterBlock& block )
+{
+  std::size_t count = 0;
+  block.Visit( [&]( const ParameterBlock::View& ) { ++count; } );
+  return count;
+}
+
+std::vector<std::uint8_t> Bytes( const ParameterBlock& block )
+{
+  std::vector<std::uint8_t> bytes;
+  block.Visit( [&]( const ParameterBlock::View& value )
+  { bytes.insert( bytes.end(), value.bytes.begin(), value.bytes.end() ); } );
+  return bytes;
+}
+
 TEST( ParameterBlock, RejectsInvalidDeclarationsKeysCountsAndBindings )
 {
   ParameterLayout layout;
   auto key = layout.Add<float>( "x", 2 );
-  EXPECT_THROW( layout.Add<int32>( "x" ), std::invalid_argument );
-  EXPECT_THROW( layout.Add<Matrix4>( "large", 1024 ), std::invalid_argument );
+  EXPECT_TRUE( key.IsValid() );
+  EXPECT_FALSE( layout.Add<int32>( "x" ).IsValid() );
+  EXPECT_FALSE( layout.Add<Matrix4>( "large", 1024 ).IsValid() );
+  EXPECT_FALSE( layout.Add<float>( "" ).IsValid() );
+  EXPECT_FALSE( layout.Add<float>( "none", 0 ).IsValid() );
+  EXPECT_FALSE( layout.Add<Texture*>( "images", 2 ).IsValid() );
   ParameterLayout other;
   auto foreign = other.Add<float>( "x" );
   ParameterBlock block( layout );
-  EXPECT_THROW( layout.Add<float>( "late" ), std::logic_error );
-  EXPECT_THROW( block.Set( foreign, 5.0f ), std::invalid_argument );
-  float data[3]{};
-  EXPECT_THROW( block.Set( key, 1.0f ), std::invalid_argument );
-  EXPECT_THROW( block.SetArray( key, data, 1 ), std::invalid_argument );
-  EXPECT_THROW( block.SetArray( key, data, 3 ), std::invalid_argument );
-  EXPECT_THROW( block.SetArray( key, data, 0 ), std::invalid_argument );
-  UniformDefinitionMap schema;
-  EXPECT_THROW( ParameterBindings( layout, schema ), std::invalid_argument );
-  schema["x"] = Definition( UT_FLOAT1, 0, 1 );
-  EXPECT_THROW( ParameterBindings( layout, schema ), std::invalid_argument );
-  schema["x"] = Definition( UT_INT1, 0, 2 );
-  EXPECT_THROW( ParameterBindings( layout, schema ), std::invalid_argument );
-  schema["x"] = Definition( UT_FLOAT1, 0, 2 );
-  ParameterBindings bindings( layout, schema );
+  EXPECT_TRUE( block.IsValid() );
+  const auto late = layout.Add<float>( "late" );
+  EXPECT_FALSE( late.IsValid() );
+  // Rejected declarations left only "x" behind.
+  EXPECT_EQ( 1u, EntryCount( block ) );
+  EXPECT_EQ( 1u, EntryCount( ParameterBlock( layout ) ) );
+
+  float data[3]{ 4, 5, 6 };
+  EXPECT_TRUE( block.SetArray( key, data, 2 ) );
+  const auto before = Bytes( block );
+  EXPECT_FALSE( block.Set( foreign, 7.0f ) );
+  EXPECT_FALSE( block.Set( late, 7.0f ) );
+  EXPECT_FALSE( block.Set( ParameterLayout::Key<float>{}, 7.0f ) );
+  EXPECT_FALSE( block.Set( key, 7.0f ) );
+  float changed[3]{ 7, 8, 9 };
+  EXPECT_FALSE( block.SetArray( key, changed, 1 ) );
+  EXPECT_FALSE( block.SetArray( key, changed, 3 ) );
+  EXPECT_FALSE( block.SetArray( key, changed, 0 ) );
+  EXPECT_FALSE( block.SetArray( key, nullptr, 2 ) );
+  EXPECT_EQ( before, Bytes( block ) );
+
   RenderStream stream;
-  EXPECT_THROW( bindings.Write( ParameterBlock( other ), stream ), std::invalid_argument );
+  UniformDefinitionMap schema;
+  const auto expectUnusable = [&]( const ParameterBindings& bindings )
+  {
+    EXPECT_FALSE( bindings.IsValid() );
+    EXPECT_FALSE( bindings.Write( block, stream ) );
+    EXPECT_EQ( 0u, stream.Size() );
+  };
+  expectUnusable( ParameterBindings( layout, schema ) );
+  schema["x"] = Definition( UT_FLOAT1, 0, 1 );
+  expectUnusable( ParameterBindings( layout, schema ) );
+  schema["x"] = Definition( UT_INT1, 0, 2 );
+  expectUnusable( ParameterBindings( layout, schema ) );
+  schema["x"] = Definition( UT_FLOAT1, 0, 2 );
+  expectUnusable( ParameterBindings( layout, schema, -1 ) );
+  ParameterBindings bindings( layout, schema );
+  EXPECT_TRUE( bindings.IsValid() );
+  EXPECT_FALSE( bindings.Write( ParameterBlock( other ), stream ) );
   EXPECT_EQ( 0u, stream.Size() );
+  EXPECT_TRUE( bindings.Write( block, stream ) );
+  const auto written = stream.Size();
+  EXPECT_FALSE( bindings.Write( ParameterBlock( other ), stream ) );
+  EXPECT_EQ( written, stream.Size() );
+}
+
+TEST( ParameterBlock, IncompleteBindingsAndTextureUnitOverflowWriteNothing )
+{
+  ParameterLayout layout;
+  layout.Add<float>( "scale" );
+  layout.Add<Texture*>( "base" );
+  layout.Add<Texture*>( "normal" );
+  ParameterBlock block( layout );
+  UniformDefinitionMap schema{ { "scale", Definition( UT_FLOAT1, 1 ) },
+                               { "base", Definition( UT_SAMPLER2D, 2 ) } };
+  RenderStream stream;
+  ParameterBindings missingLast( layout, schema );
+  EXPECT_FALSE( missingLast.IsValid() );
+  EXPECT_FALSE( missingLast.Write( block, stream ) );
+  schema["normal"] = Definition( UT_SAMPLER2D, 4 );
+  ParameterBindings overflow( layout, schema, INT32_MAX );
+  EXPECT_FALSE( overflow.IsValid() );
+  EXPECT_FALSE( overflow.Write( block, stream ) );
+  EXPECT_EQ( 0u, stream.Size() );
+  EXPECT_TRUE( ParameterBindings( layout, schema, INT32_MAX - 1 ).IsValid() );
+}
+
+TEST( ParameterBlock, ReadTextureRejectsNumericValues )
+{
+  ParameterLayout layout;
+  layout.Add<float>( "scale" );
+  int visited = 0;
+  ParameterBlock( layout ).Visit( [&]( const ParameterBlock::View& value )
+  {
+    ++visited;
+    const Texture* sentinel = reinterpret_cast<const Texture*>( &visited );
+    const Texture* texture = sentinel;
+    EXPECT_FALSE( ParameterBindings::ReadTexture( value, texture ) );
+    EXPECT_EQ( sentinel, texture );
+  } );
+  EXPECT_EQ( 1, visited );
 }
 } // namespace
 
@@ -111,7 +193,7 @@ TEST( ParameterBlock, ArrayAliasesAreUniqueAndResolveBothWays )
     const std::string alias = name == "bones" ? "bones[0]" : "bones";
     ParameterLayout layout;
     auto key = layout.Add<float>( name, 2 );
-    EXPECT_THROW( layout.Add<float>( alias, 2 ), std::invalid_argument );
+    EXPECT_FALSE( layout.Add<float>( alias, 2 ).IsValid() );
     ParameterBlock block( layout );
     const float values[] = { 1, 2 };
     block.SetArray( key, values, 2 );
@@ -135,11 +217,26 @@ TEST( ParameterBlock, MovedLayoutRejectsUseOfSource )
   ParameterLayout source;
   auto key = source.Add<float>( "x" );
   ParameterLayout destination( std::move( source ) );
-  EXPECT_THROW( source.Add<float>( "y" ), std::logic_error );
-  EXPECT_THROW( ParameterBlock{ source }, std::logic_error );
-  EXPECT_THROW( ParameterBindings( source, {} ), std::logic_error );
+  EXPECT_FALSE( source.Add<float>( "y" ).IsValid() );
+  ParameterBlock fromSource{ source };
+  EXPECT_FALSE( fromSource.IsValid() );
+  EXPECT_FALSE( fromSource.Set( key, 1.0f ) );
+  EXPECT_EQ( 0u, EntryCount( fromSource ) );
+  ParameterBindings sourceBindings( source, {} );
+  EXPECT_FALSE( sourceBindings.IsValid() );
+  RenderStream stream;
+  EXPECT_FALSE( sourceBindings.Write( fromSource, stream ) );
   ParameterBlock block( destination );
-  block.Set( key, 1.0f );
+  EXPECT_TRUE( block.Set( key, 1.0f ) );
+
+  ParameterBlock moved( std::move( block ) );
+  EXPECT_TRUE( moved.IsValid() );
+  EXPECT_FALSE( block.IsValid() );
+  EXPECT_FALSE( block.Set( key, 2.0f ) );
+  EXPECT_EQ( 0u, EntryCount( block ) );
+  ParameterBindings bindings( destination, { { "x", Definition( UT_FLOAT1, 0 ) } } );
+  EXPECT_FALSE( bindings.Write( block, stream ) );
+  EXPECT_EQ( 0u, stream.Size() );
 }
 
 TEST( ParameterBlock, FixedEntriesHaveDefaultsAndRejectedWritesPreserveTheWholeArray )
@@ -166,7 +263,9 @@ TEST( ParameterBlock, FixedEntriesHaveDefaultsAndRejectedWritesPreserveTheWholeA
       else
       {
         EXPECT_EQ( 1u, value.count );
-        EXPECT_EQ( nullptr, ParameterBindings::ReadTexture( value ) );
+        const Texture* texture = reinterpret_cast<const Texture*>( &visited );
+        EXPECT_TRUE( ParameterBindings::ReadTexture( value, texture ) );
+        EXPECT_EQ( nullptr, texture );
       }
     } );
     EXPECT_EQ( 2u, visited );
@@ -175,7 +274,7 @@ TEST( ParameterBlock, FixedEntriesHaveDefaultsAndRejectedWritesPreserveTheWholeA
   const float weights[] = { 2, 3 };
   block.SetArray( key, weights );
   const float shortArray[] = { 9 };
-  EXPECT_THROW( block.SetArray( key, shortArray ), std::invalid_argument );
+  EXPECT_FALSE( block.SetArray( key, shortArray ) );
   check( 2, 3 );
 }
 
