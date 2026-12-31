@@ -150,6 +150,25 @@ cc_test(
     visibility = ["//visibility:public"],
 )
 
+# Real OpenGL run of the AlphaQuad sample. It needs a display (xvfb-run on a headless host), so it is tagged manual
+# and left out of //... and :all_tests.
+cc_test(
+    name = "alphaquad_gl_tests",
+    size = "small",
+    srcs = ["AlphaQuadGL_test.cpp"],
+    deps = [
+        ":test_main",
+        "//RenderSystems/GL:gl_renderer_core",
+        "//Samples/AlphaQuad:quad_resources",
+    ],
+    data = ["//Samples/AlphaQuad:sample_sources"],
+    tags = [
+        "local",
+        "manual",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # ============================================================================
 # Disabled Tests (library not yet built)
 # ============================================================================
