@@ -7,8 +7,8 @@
 
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <span>
-#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
@@ -18,6 +18,8 @@ class ParameterBlock;
 class ParameterBindings;
 
 // Declare the interface once. Building the first block or binding freezes the layout.
+//
+// Nothing here throws. Anything that yields a value returns an optional. Writes return false.
 class ParameterLayout
 {
   friend class ParameterBlock;
@@ -40,9 +42,8 @@ class ParameterLayout
 
   std::shared_ptr<const Data> Freeze() const
   {
-    if ( !m_data )
-      throw std::logic_error( "Moved-from parameter layout" );
-    m_data->frozen = true;
+    if ( m_data )
+      m_data->frozen = true;
     return m_data;
   }
 
@@ -56,21 +57,22 @@ public:
     Key( const std::shared_ptr<Data>& data, std::size_t i ) : owner( data ), index( i ) {}
   };
 
-  template <typename T> Key<T> Add( const std::string& name, std::size_t count = 1 )
+  // Empty when the declaration is rejected.
+  template <typename T> std::optional<Key<T>> Add( const std::string& name, std::size_t count = 1 )
   {
     constexpr auto type = UniformTypeTraits<T>::value;
     constexpr auto stride = sizeof( T );
     static_assert( std::is_pointer_v<T> || stride == GetUniformPayloadBytes( type, 1 ) );
     if ( !m_data || m_data->frozen )
-      throw std::logic_error( "Parameter layout is frozen or moved from" );
+      return std::nullopt;
     // The packet header stores the complete four-byte-aligned length in 16 bits.
     constexpr std::size_t maxPacket = RenderStream::MaxPacketBytes;
     if ( name.empty() || !count || ( std::is_pointer_v<T> && count != 1 ) ||
          count > ( maxPacket - sizeof( PacketSetUniform ) ) / stride )
-      throw std::invalid_argument( "Invalid parameter name or count" );
+      return std::nullopt;
     for ( const auto& entry : m_data->entries )
       if ( UniformBaseName( entry.name ) == UniformBaseName( name ) )
-        throw std::invalid_argument( "Duplicate parameter " + name );
+        return std::nullopt;
 
     const auto size = stride * count;
     const auto offset = m_data->defaults.size();
@@ -93,32 +95,43 @@ class ParameterBlock
   std::shared_ptr<const ParameterLayout::Data> m_layout;
   std::vector<std::uint8_t> m_bytes;
 
+  explicit ParameterBlock( std::shared_ptr<const ParameterLayout::Data> layout )
+    : m_layout( std::move( layout ) ), m_bytes( m_layout->defaults ) {}
+
   // Resources are borrowed as pointers to const objects.
   template <typename T>
   using Stored = std::conditional_t<std::is_pointer_v<T>, const std::remove_pointer_t<T>*, T>;
 
 public:
-  explicit ParameterBlock( const ParameterLayout& layout )
-    : m_layout( layout.Freeze() ), m_bytes( m_layout->defaults ) {}
-
-  template <typename T> void Set( const ParameterLayout::Key<T>& key, const Stored<T>& value )
+  // Empty for a moved-from layout. A moved-from block holds nothing and rejects writes.
+  static std::optional<ParameterBlock> Create( const ParameterLayout& layout )
   {
-    SetArray( key, &value, 1 );
+    auto data = layout.Freeze();
+    if ( !data )
+      return std::nullopt;
+    return ParameterBlock( std::move( data ) );
   }
 
-  template <typename T> void SetArray( const ParameterLayout::Key<T>& key, const Stored<T>* values, std::size_t count )
+  template <typename T> bool Set( const ParameterLayout::Key<T>& key, const Stored<T>& value )
+  {
+    return SetArray( key, &value, 1 );
+  }
+
+  // The count must match the declaration. A rejected write leaves the block unchanged.
+  template <typename T> bool SetArray( const ParameterLayout::Key<T>& key, const Stored<T>* values, std::size_t count )
   {
     if ( !m_layout || key.owner.lock() != m_layout )
-      throw std::invalid_argument( "Parameter belongs to another layout" );
+      return false;
     const auto& entry = m_layout->entries[key.index];
     if ( !values || count != entry.count )
-      throw std::invalid_argument( "Parameter write must match the declared element count" );
+      return false;
     std::memcpy( m_bytes.data() + entry.offset, values, entry.size );
+    return true;
   }
 
-  template <typename T> void SetArray( const ParameterLayout::Key<T>& key, std::span<const Stored<T>> values )
+  template <typename T> bool SetArray( const ParameterLayout::Key<T>& key, std::span<const Stored<T>> values )
   {
-    SetArray( key, values.data(), values.size() );
+    return SetArray( key, values.data(), values.size() );
   }
 
   ParameterSnapshot Snapshot() const & { return ParameterSnapshot( std::make_shared<const ParameterBlock>( *this ) ); }
@@ -136,6 +149,8 @@ public:
 
   template <typename Visitor> void Visit( Visitor&& visit ) const
   {
+    if ( !m_layout )
+      return;
     for ( std::size_t i = 0; i < m_layout->entries.size(); ++i )
     {
       const auto& entry = m_layout->entries[i];
@@ -151,10 +166,17 @@ class ParameterBindings
   std::vector<std::int32_t> m_locations;
   std::int32_t m_firstTextureUnit;
 
+  ParameterBindings( std::shared_ptr<const ParameterLayout::Data> layout, std::vector<std::int32_t> locations,
+                     std::int32_t firstTextureUnit )
+    : m_layout( std::move( layout ) ), m_locations( std::move( locations ) ), m_firstTextureUnit( firstTextureUnit ) {}
+
 public:
-  ParameterBindings( const ParameterLayout& layout, const UniformDefinitionMap& schema,
-                     std::int32_t firstTextureUnit = 0 );
-  static const Texture* ReadTexture( const ParameterBlock::View& value );
-  void Write( const ParameterBlock& block, RenderStream& stream ) const;
+  // Empty for a moved-from layout, a bad first texture unit or an incompatible schema.
+  static std::optional<ParameterBindings> Create( const ParameterLayout& layout, const UniformDefinitionMap& schema,
+                                                  std::int32_t firstTextureUnit = 0 );
+  // Empty when the value is not a texture. A held null pointer is an unset texture.
+  static std::optional<const Texture*> ReadTexture( const ParameterBlock::View& value );
+  // False, appending nothing, when these bindings or the block are unusable together.
+  bool Write( const ParameterBlock& block, RenderStream& stream ) const;
 };
 } // namespace Nebulae

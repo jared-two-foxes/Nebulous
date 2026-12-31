@@ -238,22 +238,26 @@ void ParticleGroup::EmitDrawItems( RenderQueue& items, const Camera* camera )
   struct Appearance
   {
     ParameterLayout layout;
-    ParameterLayout::Key<Vector2> size = layout.Add<Vector2>( "size" );
-    ParameterLayout::Key<Vector2> offset = layout.Add<Vector2>( "offset" );
-    ParameterLayout::Key<Vector2> minUv = layout.Add<Vector2>( "min_uv" );
-    ParameterLayout::Key<Vector2> maxUv = layout.Add<Vector2>( "max_uv" );
-    ParameterLayout::Key<Texture*> texture = layout.Add<Texture*>( "diffuseTexture" );
-    ParameterBlock defaults{ layout };
+    std::optional<ParameterLayout::Key<Vector2>> size = layout.Add<Vector2>( "size" );
+    std::optional<ParameterLayout::Key<Vector2>> offset = layout.Add<Vector2>( "offset" );
+    std::optional<ParameterLayout::Key<Vector2>> minUv = layout.Add<Vector2>( "min_uv" );
+    std::optional<ParameterLayout::Key<Vector2>> maxUv = layout.Add<Vector2>( "max_uv" );
+    std::optional<ParameterLayout::Key<Texture*>> texture = layout.Add<Texture*>( "diffuseTexture" );
+    std::optional<ParameterBlock> defaults = ParameterBlock::Create( layout );
   };
   static const Appearance keys;
-  auto appearance = keys.defaults;
+  if ( !keys.defaults || !keys.size || !keys.offset || !keys.minUv || !keys.maxUv || !keys.texture )
+    return;
+  auto appearance = *keys.defaults;
   const auto* uv = m_pTexture->GetTexCoords();
   const Real width = static_cast<Real>( m_pTexture->GetWidth() );
-  appearance.Set( keys.size, Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) );
-  appearance.Set( keys.offset, Vector2( -0.5f * width, 0.0f ) );
-  appearance.Set( keys.minUv, Vector2( uv[0], uv[1] ) );
-  appearance.Set( keys.maxUv, Vector2( uv[2], uv[3] ) );
-  appearance.Set( keys.texture, m_pTexture->GetTexture() );
+  // Draw nothing rather than submit particles with a partial appearance.
+  if ( !appearance.Set( *keys.size, Vector2( width, static_cast<Real>( m_pTexture->GetHeight() ) ) ) ||
+       !appearance.Set( *keys.offset, Vector2( -0.5f * width, 0.0f ) ) ||
+       !appearance.Set( *keys.minUv, Vector2( uv[0], uv[1] ) ) ||
+       !appearance.Set( *keys.maxUv, Vector2( uv[2], uv[3] ) ) ||
+       !appearance.Set( *keys.texture, m_pTexture->GetTexture() ) )
+    return;
 
   const auto snapshot = std::move( appearance ).Snapshot();
 

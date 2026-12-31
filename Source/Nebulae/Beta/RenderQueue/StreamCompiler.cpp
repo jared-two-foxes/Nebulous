@@ -60,7 +60,11 @@ Values Resolve( const ParameterBlock* parameters, std::initializer_list<const Un
     parameters->Visit( [&]( const ParameterBlock::View& value )
     {
       if ( value.type == UT_SAMPLER2D )
-        apply( value.name, { value.type, value.count, {}, nextUnit++, ParameterBindings::ReadTexture( value ), true } );
+      {
+        const auto unit = nextUnit++;
+        if ( const auto texture = ParameterBindings::ReadTexture( value ) )
+          apply( value.name, { value.type, value.count, {}, unit, *texture, true } );
+      }
       else
         apply( value.name, { value.type, value.count, value.bytes } );
     } );
