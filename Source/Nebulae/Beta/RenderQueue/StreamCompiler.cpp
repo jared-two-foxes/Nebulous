@@ -62,9 +62,8 @@ Values Resolve( const ParameterBlock* parameters, std::initializer_list<const Un
       if ( value.type == UT_SAMPLER2D )
       {
         const auto unit = nextUnit++;
-        const Texture* texture = nullptr;
-        if ( ParameterBindings::ReadTexture( value, texture ) )
-          apply( value.name, { value.type, value.count, {}, unit, texture, true } );
+        if ( const auto texture = ParameterBindings::ReadTexture( value ) )
+          apply( value.name, { value.type, value.count, {}, unit, *texture, true } );
       }
       else
         apply( value.name, { value.type, value.count, value.bytes } );

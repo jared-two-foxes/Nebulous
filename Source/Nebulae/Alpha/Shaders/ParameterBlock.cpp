@@ -2,36 +2,35 @@
 
 namespace Nebulae
 {
-bool ParameterBindings::ReadTexture( const ParameterBlock::View& value, const Texture*& texture )
+std::optional<const Texture*> ParameterBindings::ReadTexture( const ParameterBlock::View& value )
 {
+  const Texture* texture;
   if ( value.type != UT_SAMPLER2D || value.bytes.size() != sizeof( texture ) )
-    return false;
+    return std::nullopt;
   std::memcpy( &texture, value.bytes.data(), sizeof( texture ) );
-  return true;
+  return texture;
 }
 
-ParameterBindings::ParameterBindings( const ParameterLayout& layout, const UniformDefinitionMap& schema,
-                                      std::int32_t firstTextureUnit )
-  : m_firstTextureUnit( firstTextureUnit )
+std::optional<ParameterBindings> ParameterBindings::Create( const ParameterLayout& layout,
+                                                            const UniformDefinitionMap& schema,
+                                                            std::int32_t firstTextureUnit )
 {
-  const auto data = layout.Freeze();
+  auto data = layout.Freeze();
   if ( !data || firstTextureUnit < 0 )
-    return;
+    return std::nullopt;
   std::vector<std::int32_t> locations;
   std::int64_t nextUnit = firstTextureUnit;
   for ( const auto& entry : data->entries )
   {
     if ( entry.type == UT_SAMPLER2D && nextUnit++ > INT32_MAX )
-      return;
+      return std::nullopt;
     auto it = FindUniformDefinition( schema, entry.name );
     if ( it == schema.end() || !it->second.IsValid() || it->second.type != entry.type ||
          it->second.arraySize < entry.count || it->second.logicalIndex > INT32_MAX )
-      return;
+      return std::nullopt;
     locations.push_back( static_cast<std::int32_t>( it->second.logicalIndex ) );
   }
-  // Publish only a complete preparation, so partial bindings stay invalid.
-  m_locations = std::move( locations );
-  m_layout = data;
+  return ParameterBindings( std::move( data ), std::move( locations ), firstTextureUnit );
 }
 
 bool ParameterBindings::Write( const ParameterBlock& block, RenderStream& stream ) const
@@ -48,10 +47,9 @@ bool ParameterBindings::Write( const ParameterBlock& block, RenderStream& stream
     {
       PacketSetSampler packet{};
       packet.header.type = PT_SetSampler;
-      const Texture* texture = nullptr;
-      const bool read = ReadTexture( value, texture );
-      packet.write = { location, static_cast<std::int32_t>( nextUnit++ ), texture };
-      written = read && stream.Write( packet ) && written;
+      const auto texture = ReadTexture( value );
+      packet.write = { location, static_cast<std::int32_t>( nextUnit++ ), texture.value_or( nullptr ) };
+      written = texture && stream.Write( packet ) && written;
       return;
     }
     PacketSetUniform packet{};

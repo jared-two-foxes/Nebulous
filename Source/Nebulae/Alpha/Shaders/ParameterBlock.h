@@ -7,6 +7,7 @@
 
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <span>
 #include <type_traits>
 #include <vector>
@@ -18,7 +19,7 @@ class ParameterBindings;
 
 // Declare the interface once. Building the first block or binding freezes the layout.
 //
-// Nothing here throws. Writes return false, and keys, blocks and bindings report IsValid().
+// Nothing here throws. Anything that yields a value returns an optional. Writes return false.
 class ParameterLayout
 {
   friend class ParameterBlock;
@@ -52,30 +53,26 @@ public:
     friend class ParameterLayout;
     friend class ParameterBlock;
     std::weak_ptr<const Data> owner;
-    std::size_t index = 0;
+    std::size_t index;
     Key( const std::shared_ptr<Data>& data, std::size_t i ) : owner( data ), index( i ) {}
-
-  public:
-    // A rejected declaration yields an invalid key. Writes through it fail.
-    Key() = default;
-    bool IsValid() const { return !owner.expired(); }
   };
 
-  template <typename T> Key<T> Add( const std::string& name, std::size_t count = 1 )
+  // Empty when the declaration is rejected.
+  template <typename T> std::optional<Key<T>> Add( const std::string& name, std::size_t count = 1 )
   {
     constexpr auto type = UniformTypeTraits<T>::value;
     constexpr auto stride = sizeof( T );
     static_assert( std::is_pointer_v<T> || stride == GetUniformPayloadBytes( type, 1 ) );
     if ( !m_data || m_data->frozen )
-      return {};
+      return std::nullopt;
     // The packet header stores the complete four-byte-aligned length in 16 bits.
     constexpr std::size_t maxPacket = RenderStream::MaxPacketBytes;
     if ( name.empty() || !count || ( std::is_pointer_v<T> && count != 1 ) ||
          count > ( maxPacket - sizeof( PacketSetUniform ) ) / stride )
-      return {};
+      return std::nullopt;
     for ( const auto& entry : m_data->entries )
       if ( UniformBaseName( entry.name ) == UniformBaseName( name ) )
-        return {};
+        return std::nullopt;
 
     const auto size = stride * count;
     const auto offset = m_data->defaults.size();
@@ -98,20 +95,22 @@ class ParameterBlock
   std::shared_ptr<const ParameterLayout::Data> m_layout;
   std::vector<std::uint8_t> m_bytes;
 
+  explicit ParameterBlock( std::shared_ptr<const ParameterLayout::Data> layout )
+    : m_layout( std::move( layout ) ), m_bytes( m_layout->defaults ) {}
+
   // Resources are borrowed as pointers to const objects.
   template <typename T>
   using Stored = std::conditional_t<std::is_pointer_v<T>, const std::remove_pointer_t<T>*, T>;
 
 public:
-  // A block built from a moved-from layout is invalid: it holds nothing and rejects writes.
-  explicit ParameterBlock( const ParameterLayout& layout ) : m_layout( layout.Freeze() )
+  // Empty for a moved-from layout. A moved-from block holds nothing and rejects writes.
+  static std::optional<ParameterBlock> Create( const ParameterLayout& layout )
   {
-    if ( m_layout )
-      m_bytes = m_layout->defaults;
+    auto data = layout.Freeze();
+    if ( !data )
+      return std::nullopt;
+    return ParameterBlock( std::move( data ) );
   }
-
-  // False for a block built from a moved-from layout, or itself moved from.
-  bool IsValid() const { return m_layout != nullptr; }
 
   template <typename T> bool Set( const ParameterLayout::Key<T>& key, const Stored<T>& value )
   {
@@ -167,13 +166,16 @@ class ParameterBindings
   std::vector<std::int32_t> m_locations;
   std::int32_t m_firstTextureUnit;
 
+  ParameterBindings( std::shared_ptr<const ParameterLayout::Data> layout, std::vector<std::int32_t> locations,
+                     std::int32_t firstTextureUnit )
+    : m_layout( std::move( layout ) ), m_locations( std::move( locations ) ), m_firstTextureUnit( firstTextureUnit ) {}
+
 public:
-  // Invalid for a moved-from layout, a bad first texture unit or an incompatible schema.
-  ParameterBindings( const ParameterLayout& layout, const UniformDefinitionMap& schema,
-                     std::int32_t firstTextureUnit = 0 );
-  bool IsValid() const { return m_layout != nullptr; }
-  // False, leaving texture alone, when the value is not a texture.
-  static bool ReadTexture( const ParameterBlock::View& value, const Texture*& texture );
+  // Empty for a moved-from layout, a bad first texture unit or an incompatible schema.
+  static std::optional<ParameterBindings> Create( const ParameterLayout& layout, const UniformDefinitionMap& schema,
+                                                  std::int32_t firstTextureUnit = 0 );
+  // Empty when the value is not a texture. A held null pointer is an unset texture.
+  static std::optional<const Texture*> ReadTexture( const ParameterBlock::View& value );
   // False, appending nothing, when these bindings or the block are unusable together.
   bool Write( const ParameterBlock& block, RenderStream& stream ) const;
 };

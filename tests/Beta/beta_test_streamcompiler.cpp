@@ -430,11 +430,12 @@ TEST( RenderQueue, ParameterSnapshotSurvivesUpdatesAndAllowsPerDrawOverrides )
   {
     ParameterLayout layout;
     auto key = layout.Add<float>( "value" );
-    ParameterBlock block( layout );
-    block.Set( key, 3.0f );
-    item.parameters = block.Snapshot();
+    auto block = ParameterBlock::Create( layout );
+    ASSERT_TRUE( key && block );
+    EXPECT_TRUE( block->Set( *key, 3.0f ) );
+    item.parameters = block->Snapshot();
     queue.Add( item );
-    block.Set( key, 5.0f );
+    EXPECT_TRUE( block->Set( *key, 5.0f ) );
   }
   StreamCompiler compiler;
   RenderStream stream;
@@ -470,15 +471,16 @@ TEST( StreamCompiler, ArrayAliasesOverrideDefaultsOnlyWithACompleteUpload )
     palette[1].SetIdentity();
     ParameterLayout layout;
     const auto key = layout.Add<Matrix4>( alias, 2 );
-    ParameterBlock defaults( layout );
-    defaults.SetArray( key, palette, 2 );
+    auto defaults = ParameterBlock::Create( layout );
+    ASSERT_TRUE( key && defaults );
+    EXPECT_TRUE( defaults->SetArray( *key, palette, 2 ) );
 
     Drawable drawable;
     DrawItem item;
     item.pass = pass;
     item.geometry = drawable.geometry;
     item.inputLayout = &drawable.layout;
-    item.parameters = defaults.Snapshot();
+    item.parameters = defaults->Snapshot();
     Matrix4 overrides[] = { palette[0], palette[1] };
     overrides[0][3] = 7.0f;
     overrides[1][7] = 13.0f;
