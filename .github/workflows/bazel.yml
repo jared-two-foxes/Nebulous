@@ -27,7 +27,9 @@ jobs:
       - name: Build renderer and compiler tests
         run: bazel build //RenderSystems/GL:nebulous_gl3 //Source/Nebulae/Beta:beta //tests:alpha_tests //tests:beta_tests
       - name: Run renderer and compiler tests
-        run: bazel test //tests:alpha_tests //tests:beta_tests --test_output=errors
+        run: >-
+          bazel test //tests:alpha_tests //tests:beta_tests
+          //tests:alphaquad_tests //tests:alphaquad_behavioral_tests --test_output=errors
       - name: Build all samples
         run: bazel build --keep_going //Samples/...
 
@@ -44,11 +46,17 @@ jobs:
           bazelisk-cache: true
           repository-cache: true
       - name: Install Linux graphics development libraries
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl-dev
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl-dev libgl1-mesa-dri xvfb xauth
       - name: Run Linux tests
         run: >-
           bazel test --ignore_dev_dependency --lockfile_mode=off --test_output=errors
           //tests:common_tests //tests:alpha_tests //tests:beta_tests
           //tests:alphaquad_tests //tests:alphaquad_behavioral_tests
+      - name: Run AlphaQuad on a virtual display
+        run: |
+          xvfb-run -a -s "-screen 0 1024x768x24" bazel test --ignore_dev_dependency --lockfile_mode=off \
+            --test_output=all --test_env=DISPLAY --test_env=XAUTHORITY //tests:alphaquad_gl_tests
+          xvfb-run -a -s "-screen 0 1024x768x24" bazel run --ignore_dev_dependency --lockfile_mode=off \
+            //Samples/AlphaQuad:alpha_quad -- --frames 60
       - name: Build all samples
         run: bazel build --ignore_dev_dependency --lockfile_mode=off --keep_going //Samples/...

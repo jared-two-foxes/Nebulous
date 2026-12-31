@@ -27,8 +27,10 @@
 #include <Nebulae/Common/FileSystem/FileSystem.h>
 
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace Nebulae;
 
@@ -70,8 +72,18 @@ public:
 // Mock Impl classes that return true from Load()
 // ============================================================================
 
+/// Counts the mock impls that have been created and not yet destroyed.
+struct LiveImpl
+{
+  static inline int count = 0;
+  LiveImpl() { ++count; }
+  ~LiveImpl() { --count; }
+};
+
 class MockShaderImpl : public HardwareShaderImpl
 {
+  LiveImpl m_live;
+
 public:
   MockShaderImpl( const std::string& name, HardwareShaderType type ) : HardwareShaderImpl( name, type ) {}
 
@@ -81,6 +93,8 @@ public:
 
 class MockBufferImpl : public HardwareBufferImpl
 {
+  LiveImpl m_live;
+
 public:
   MockBufferImpl( const Flags<HardwareBufferUsage>& usage, std::size_t sizeInBytes, HardwareBufferBinding bindFlags,
                   void* sysMem )
@@ -94,6 +108,8 @@ public:
 
 class MockInputLayoutImpl : public InputLayoutImpl
 {
+  LiveImpl m_live;
+
 public:
   MockInputLayoutImpl( const VertexDeceleration* decl, const HardwareShader* shader ) : InputLayoutImpl( decl, shader )
   {
@@ -105,6 +121,8 @@ public:
 
 class MockTextureImpl : public TextureImpl
 {
+  LiveImpl m_live;
+
 public:
   MockTextureImpl( const std::string& name ) : TextureImpl( name ) {}
 
@@ -264,6 +282,117 @@ TEST( AlphaQuadBehavioral, RenderFrameStopsOnQuitBeforeRendering )
   EXPECT_EQ( 0, renderer.clears );
   EXPECT_EQ( 0, renderer.draws );
   EXPECT_EQ( 0, renderer.swaps );
+}
+
+namespace
+{
+
+/// A platform that stays open until the given message pump, which reports a quit.
+class ScriptedPlatform final : public Platform
+{
+public:
+  explicit ScriptedPlatform( int quitOnPump ) : m_quitOnPump( quitOnPump ) {}
+
+  bool Initiate() override { return true; }
+  void Destroy() override {}
+  WindowPtr CreateApplicationWindow( int, int, int, int, WindowPtr ) override { return nullptr; }
+  void DestroyWindow( WindowPtr ) override {}
+  bool MessagePump() override { return ++m_pumps >= m_quitOnPump; }
+
+private:
+  int m_quitOnPump;
+  int m_pumps = 0;
+};
+
+class CountingRenderSystem final : public MockRenderSystem
+{
+public:
+  int clears = 0;
+  int draws = 0;
+  int swaps = 0;
+
+  void Clear() override { ++clears; }
+  void ExecuteStream( const RenderStream& ) override { ++draws; }
+  void SwapBuffers() override { ++swaps; }
+};
+
+} // namespace
+
+TEST( AlphaQuadBehavioral, RenderFramePresentsExactlyTheRequestedFrames )
+{
+  ScriptedPlatform platform( 100 );
+  CountingRenderSystem renderer;
+
+  EXPECT_EQ( 5u, RenderFrame( &platform, &renderer, RenderStream{}, 5 ) );
+
+  EXPECT_EQ( 5, renderer.clears );
+  EXPECT_EQ( 5, renderer.draws );
+  EXPECT_EQ( 5, renderer.swaps );
+  EXPECT_EQ( AQ_OK, ExitCodeFor( 5, 5 ) );
+}
+
+TEST( AlphaQuadBehavioral, RenderFrameReportsAnEarlyQuit )
+{
+  ScriptedPlatform platform( 3 );
+  CountingRenderSystem renderer;
+
+  const auto frames = RenderFrame( &platform, &renderer, RenderStream{}, 5 );
+
+  EXPECT_EQ( 2u, frames );
+  EXPECT_EQ( 2, renderer.swaps );
+  EXPECT_EQ( AQ_QUIT_EARLY, ExitCodeFor( 5, frames ) );
+}
+
+TEST( AlphaQuadBehavioral, InteractiveRunEndsNormallyOnQuit )
+{
+  ScriptedPlatform platform( 4 );
+  CountingRenderSystem renderer;
+
+  const auto frames = RenderFrame( &platform, &renderer, RenderStream{} );
+
+  EXPECT_EQ( 3u, frames );
+  EXPECT_EQ( AQ_OK, ExitCodeFor( 0, frames ) );
+}
+
+TEST( AlphaQuadBehavioral, ParseFrameLimitAcceptsOnlyDocumentedArguments )
+{
+  const auto parse = []( std::initializer_list<const char*> args, int& limit )
+  {
+    std::vector<const char*> argv( args );
+    return ParseFrameLimit( static_cast<int>( argv.size() ), argv.data(), limit );
+  };
+
+  int limit = -1;
+  EXPECT_TRUE( parse( { "alpha_quad" }, limit ) );
+  EXPECT_EQ( 0, limit );
+  EXPECT_TRUE( parse( { "alpha_quad", "--frames", "1" }, limit ) );
+  EXPECT_EQ( 1, limit );
+  EXPECT_TRUE( parse( { "alpha_quad", "--frames", "1000000" }, limit ) );
+  EXPECT_EQ( MaxFrameLimit, limit );
+
+  for ( const char* bad : { "0", "-1", "1000001", "99999999999", "", "3x", " 3", "+3" } )
+  {
+    limit = 7;
+    EXPECT_FALSE( parse( { "alpha_quad", "--frames", bad }, limit ) ) << "'" << bad << "'";
+    EXPECT_EQ( 7, limit );
+  }
+  EXPECT_FALSE( parse( { "alpha_quad", "--frames" }, limit ) );
+  EXPECT_FALSE( parse( { "alpha_quad", "--frame", "3" }, limit ) );
+  EXPECT_FALSE( parse( { "alpha_quad", "--frames", "3", "extra" }, limit ) );
+}
+
+TEST( AlphaQuadBehavioral, DestroyingTheRenderSystemReleasesEveryImpl )
+{
+  const int before = LiveImpl::count;
+  {
+    MockRenderSystem rs;
+    ASSERT_TRUE( rs.Initiate() );
+    QuadResources res = {};
+    ASSERT_TRUE( InitResources( &rs, res ) );
+    // Two shaders, the vertex buffer, the input layout and the texture.
+    EXPECT_EQ( before + 5, LiveImpl::count );
+  }
+  EXPECT_EQ( before, LiveImpl::count );
 }
 
 TEST( AlphaQuadBehavioral, InitResources_Success )

@@ -10,6 +10,8 @@
 #include <Nebulae/Common/Platform/Platform.h>
 #include <Nebulae/Common/Window/Window.h>
 
+#include <charconv>
+
 namespace Nebulae
 {
 
@@ -220,14 +222,50 @@ RenderStream BuildQuadStream( const QuadResources& res )
   return stream;
 }
 
-void RenderFrame( Platform* platform, RenderSystem* renderSystem, const RenderStream& stream )
+bool ParseFrameLimit( int argc, const char* const* argv, int& frameLimit )
 {
-  while ( !platform->ShouldExit() && !platform->MessagePump() )
+  if ( argc <= 1 )
+  {
+    frameLimit = 0;
+    return true;
+  }
+  if ( argc != 3 || std::strcmp( argv[1], "--frames" ) != 0 )
+  {
+    return false;
+  }
+
+  const char* first = argv[2];
+  const char* last = first + std::strlen( first );
+  int value = 0;
+  const auto [end, error] = std::from_chars( first, last, value );
+  if ( error != std::errc() || end != last || value < 1 || value > MaxFrameLimit )
+  {
+    return false;
+  }
+
+  frameLimit = value;
+  return true;
+}
+
+std::uint64_t RenderFrame( Platform* platform, RenderSystem* renderSystem, const RenderStream& stream,
+                           int frameLimit )
+{
+  std::uint64_t frames = 0;
+  while ( ( frameLimit <= 0 || frames < static_cast<std::uint64_t>( frameLimit ) ) && !platform->ShouldExit() &&
+          !platform->MessagePump() )
   {
     renderSystem->Clear();
     renderSystem->ExecuteStream( stream );
     renderSystem->SwapBuffers();
+    ++frames;
   }
+  return frames;
+}
+
+AlphaQuadExit ExitCodeFor( int frameLimit, std::uint64_t framesPresented )
+{
+  const bool quitEarly = frameLimit > 0 && framesPresented < static_cast<std::uint64_t>( frameLimit );
+  return quitEarly ? AQ_QUIT_EARLY : AQ_OK;
 }
 
 } // namespace Nebulae

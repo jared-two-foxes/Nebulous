@@ -5,13 +5,14 @@
 #include <Nebulae/Common/Platform/Platform.h>
 #include <Nebulae/Common/Window/Window.h>
 
+#include <cstdlib>
+
 using namespace Nebulae;
 
-#if NE_PLATFORM == NE_PLATFORM_WIN32
-int WINAPI WinMain( HINSTANCE, HINSTANCE, LPSTR, int )
-#else
-int main()
-#endif
+namespace
+{
+
+int Run( int frameLimit )
 {
   Logger logger( "Application", Level::Trace );
   logger.AddSink( std::make_shared<FileSink>( "nebulous_debug.log" ), Level::Trace );
@@ -23,7 +24,7 @@ int main()
   std::shared_ptr<Platform> platform = CreateAndInitiatePlatform();
   if ( !platform || !platform->Initiate() )
   {
-    return 1;
+    return AQ_SETUP_FAILED;
   }
 
   // Mount the disk filesystem.
@@ -34,7 +35,7 @@ int main()
   std::shared_ptr<Window> window = platform->CreateApplicationWindow( 0, 0, 800, 600 );
   if ( !window )
   {
-    return 1;
+    return AQ_SETUP_FAILED;
   }
   window->Show();
 
@@ -42,7 +43,7 @@ int main()
   std::shared_ptr<RenderSystem> renderSystem = CreateRenderSystem( OPENGL_3, platform->GetFileSystem(), window );
   if ( !renderSystem || !renderSystem->Initiate() )
   {
-    return 1;
+    return AQ_SETUP_FAILED;
   }
 
   // Set operation type.
@@ -52,14 +53,35 @@ int main()
   QuadResources resources = {};
   if ( !InitResources( renderSystem.get(), resources ) )
   {
-    return 1;
+    return AQ_SETUP_FAILED;
   }
 
   // Build the render stream.
   RenderStream stream = BuildQuadStream( resources );
 
-  // Main loop.
-  RenderFrame( platform.get(), renderSystem.get(), stream );
+  // Main loop. Locals are destroyed in reverse order on return: the renderer before the window and platform.
+  const std::uint64_t frames = RenderFrame( platform.get(), renderSystem.get(), stream, frameLimit );
 
-  return 0;
+  return ExitCodeFor( frameLimit, frames );
+}
+
+} // namespace
+
+#if NE_PLATFORM == NE_PLATFORM_WIN32
+int WINAPI WinMain( HINSTANCE, HINSTANCE, LPSTR, int )
+{
+  const int argc = __argc;
+  const char* const* argv = __argv;
+#else
+int main( int argc, char* argv[] )
+{
+#endif
+  int frameLimit = 0;
+  if ( !ParseFrameLimit( argc, argv, frameLimit ) )
+  {
+    std::fprintf( stderr, "usage: alpha_quad [--frames N]  (1 <= N <= %d)\n", MaxFrameLimit );
+    return AQ_BAD_ARGUMENTS;
+  }
+
+  return Run( frameLimit );
 }
