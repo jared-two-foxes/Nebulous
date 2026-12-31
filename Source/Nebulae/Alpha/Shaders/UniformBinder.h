@@ -2,6 +2,7 @@
 #define NEBULAE_ALPHA_SHADERS_UNIFORMBINDER_H_
 
 #include <Nebulae/Common/Common.h>
+#include <Nebulae/Alpha/RenderStream/RenderStream.h>
 #include <Nebulae/Alpha/Shaders/UniformType.h>
 #include <Nebulae/Alpha/Shaders/UniformTypeTraits.h>
 #include <Nebulae/Alpha/Shaders/UniformLookup.h>
@@ -9,6 +10,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -64,6 +66,9 @@ struct SamplerBinding
 class UniformBinder
 {
 public:
+  /// Largest array payload that still fits in one PacketSetUniform.
+  static constexpr std::size_t MaxPayloadBytes = RenderStream::MaxPacketBytes - sizeof( PacketSetUniform );
+
   /// Provide an optional validation schema. Pass nullptr to disable validation.
   void SetSchema( const UniformDefinitionMap* schema ) { m_schema = schema; }
 
@@ -86,20 +91,35 @@ public:
   }
 
   /// Set an array of uniform values. Records ONE binding with arraySize = count.
-  template <typename T> void SetArray( const std::string& name, const T* values, std::uint16_t count )
+  /// Invalid input is rejected before the schema is consulted, and leaves all
+  /// existing bindings unchanged.
+  /// @throws std::invalid_argument if values is null or count is zero.
+  /// @throws std::length_error if count * sizeof(T) exceeds MaxPayloadBytes.
+  template <typename T> void SetArray( const std::string& name, const T* values, std::size_t count )
   {
     constexpr UniformType type = UniformTypeTraits<T>::value;
+
+    if ( values == nullptr || count == 0 )
+    {
+      throw std::invalid_argument( "Uniform array requires values and a nonzero count: " + name );
+    }
+
+    // Divide so that a huge count cannot wrap the multiplication.
+    if ( count > MaxPayloadBytes / sizeof( T ) )
+    {
+      throw std::length_error( "Uniform array exceeds MaxPayloadBytes: " + name );
+    }
 
     if ( !Validate( name, type ) )
     {
       return;
     }
 
-    const std::uint16_t payloadBytes = static_cast<std::uint16_t>( count * sizeof( T ) );
+    const std::size_t payloadBytes = count * sizeof( T );
     std::vector<std::uint8_t> payload( payloadBytes );
     std::memcpy( payload.data(), values, payloadBytes );
 
-    UpsertUniform( name, type, count, std::move( payload ) );
+    UpsertUniform( name, type, static_cast<std::uint16_t>( count ), std::move( payload ) );
   }
 
   /// Set a texture sampler binding.

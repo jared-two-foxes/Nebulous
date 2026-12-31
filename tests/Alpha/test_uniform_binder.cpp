@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 #include <Nebulae/Alpha/Shaders/UniformBinder.h>
 
+#include <limits>
+#include <stdexcept>
+#include <vector>
+
 namespace Nebulae
 {
 namespace
@@ -352,6 +356,73 @@ TEST( UniformBinderTest, SetArrayFloatRecordsCorrectPayload )
   EXPECT_FLOAT_EQ( 1.0f, readBack[0] );
   EXPECT_FLOAT_EQ( 2.0f, readBack[1] );
   EXPECT_FLOAT_EQ( 3.0f, readBack[2] );
+}
+
+TEST( UniformBinderTest, SetArrayMultiMatrixSurvivesStreamWrite )
+{
+  Matrix4 matrices[2];
+  matrices[0].SetIdentity();
+  matrices[1].SetIdentity();
+  matrices[1].ptr()[3] = 7.0f;
+
+  UniformBinder binder;
+  binder.SetArray( "bones", matrices, 2 );
+  ASSERT_EQ( 1, binder.GetBindings().size() );
+  const UniformBinding& binding = binder.GetBindings()[0];
+  ASSERT_EQ( sizeof( matrices ), binding.payload.size() );
+
+  PacketSetUniform packet{};
+  packet.header.type = PT_SetUniform;
+  packet.write = { 5, binding.type, binding.arraySize, static_cast<std::uint16_t>( binding.payload.size() ) };
+  RenderStream stream;
+  stream.WritePayload( packet, binding.payload.data(), binding.payload.size() );
+
+  PacketSetUniform decoded{};
+  std::memcpy( &decoded, stream.Data(), sizeof( decoded ) );
+  EXPECT_EQ( sizeof( PacketSetUniform ) + sizeof( matrices ), decoded.header.size );
+  EXPECT_EQ( 2, decoded.write.arraySize );
+  EXPECT_EQ( sizeof( matrices ), decoded.write.payloadBytes );
+  EXPECT_EQ( 0, std::memcmp( stream.Data() + sizeof( decoded ), matrices, sizeof( matrices ) ) );
+}
+
+TEST( UniformBinderTest, SetArrayAcceptsLargestFittingArray )
+{
+  const std::size_t largest = UniformBinder::MaxPayloadBytes / sizeof( Matrix4 );
+  const std::vector<Matrix4> matrices( largest );
+
+  UniformBinder binder;
+  binder.SetArray( "bones", matrices.data(), largest );
+
+  ASSERT_EQ( 1, binder.GetBindings().size() );
+  EXPECT_EQ( largest, binder.GetBindings()[0].arraySize );
+  EXPECT_EQ( largest * sizeof( Matrix4 ), binder.GetBindings()[0].payload.size() );
+}
+
+TEST( UniformBinderTest, SetArrayRejectsInvalidInputAndKeepsPreviousBinding )
+{
+  const std::size_t largest = UniformBinder::MaxPayloadBytes / sizeof( float );
+  const std::vector<float> values( largest + 1u, 2.0f );
+
+  UniformBinder binder;
+  binder.SetArray( "arr", values.data(), 2 );
+
+  // 65537 floats would previously have narrowed to a four-byte payload.
+  for ( const std::size_t count :
+        { largest + 1u, std::size_t{ 65537 }, std::numeric_limits<std::size_t>::max() } )
+  {
+    EXPECT_THROW( binder.SetArray( "arr", values.data(), count ), std::length_error ) << count;
+  }
+  EXPECT_THROW( binder.SetArray( "arr", values.data(), 0 ), std::invalid_argument );
+  EXPECT_THROW( binder.SetArray( "arr", static_cast<const float*>( nullptr ), 2 ), std::invalid_argument );
+
+  ASSERT_EQ( 1, binder.GetBindings().size() );
+  EXPECT_EQ( 2, binder.GetBindings()[0].arraySize );
+  EXPECT_EQ( 2 * sizeof( float ), binder.GetBindings()[0].payload.size() );
+
+  // Rejection does not depend on whether the schema knows the name.
+  const UniformDefinitionMap empty;
+  binder.SetSchema( &empty );
+  EXPECT_THROW( binder.SetArray( "unknown", values.data(), 0 ), std::invalid_argument );
 }
 
 TEST( UniformBinderTest, SetArrayReplacesByName )

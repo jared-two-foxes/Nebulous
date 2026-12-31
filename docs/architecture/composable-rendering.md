@@ -81,6 +81,20 @@ Select the matching program before writing and issue the draw afterwards. Direct
 - Beta accepts a shared default block through `item.parameters = values.Snapshot()`. Capture once, then reuse the same snapshot for related items. Only `ParameterSnapshot` handles can be queued. An lvalue snapshot copies the values, while `std::move(values).Snapshot()` transfers storage. Later edits cannot change that snapshot. Only compatible entries in the current pass participate. Camera, world and explicit per-draw values take precedence in that order. An array override must cover at least the number of elements already supplied by a lower scope and fit the reflected capacity. A shorter override is ignored in full, so the complete default is uploaded even after a different preceding draw.
 - The particle path builds one block per nonempty group submission, with size, offset, UV bounds and texture. Each draw keeps its own world matrix. The compiler still resolves names per draw and emits full packets. Sharing saves repeated construction at submission. The effect on total frame time is unmeasured.
 
+### Size limits and rejection
+
+A packet header stores the packet size in 16 bits, so one packet holds at most `RenderStream::MaxPacketBytes` (65532) bytes, counting header, payload and padding. A `PacketSetUniform` payload is limited to that value less the packet struct (`UniformBinder::MaxPayloadBytes`), for example 1023 `Matrix4` elements on a 64-bit build. Shader and device uniform limits are usually lower and are not checked here.
+
+| Call | Rejected input | Exception | State afterwards |
+| --- | --- | --- | --- |
+| `RenderStream::Write`, `WritePayload` | Packet larger than `MaxPacketBytes` | `std::length_error` | Stream unchanged |
+| `RenderStream::WritePayload` | Null payload with a nonzero length | `std::invalid_argument` | Stream unchanged |
+| `UniformBinder::SetArray` | Null values or zero count | `std::invalid_argument` | Bindings unchanged |
+| `UniformBinder::SetArray` | Payload larger than `MaxPayloadBytes` | `std::length_error` | Bindings unchanged |
+| `ParameterLayout::Add` | Array that cannot fit a uniform packet | `std::invalid_argument` | Layout unchanged |
+
+`SetArray` checks its input before the schema. A valid array with an unknown name or mismatched type is still skipped silently.
+
 ### Remaining decisions
 
 - Can providers become optional adapters that populate blocks? Check invocation timing, pass-dependent values, wrapped sprite callbacks and animation playback before retiring any API.

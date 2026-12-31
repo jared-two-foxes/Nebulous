@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
@@ -134,6 +135,10 @@ static_assert( std::is_trivially_copyable_v<PacketDraw>, "PacketDraw must be tri
 class RenderStream
 {
 public:
+  /// Largest packet in bytes, counting header, payload and padding. This is the
+  /// greatest four-byte-aligned value that PacketHeader::size can hold.
+  static constexpr std::size_t MaxPacketBytes = UINT16_MAX & ~3u;
+
   RenderStream() = default;
 
   /// Reset the stream.  Retains allocated capacity (does not deallocate).
@@ -149,9 +154,19 @@ public:
   /// @param packet     The packet to write (must be trivially copyable).
   /// @param extraPayloadBytes  Extra payload bytes appended after the packet
   ///                           (for forward-compatible extensibility).
+  /// @throws std::length_error if sizeof(T) + extraPayloadBytes exceeds
+  ///         MaxPacketBytes. The stream is left unchanged.
   template <typename T> void Write( const T& packet, std::size_t extraPayloadBytes = 0 )
   {
     static_assert( std::is_trivially_copyable_v<T>, "RenderStream::Write requires a trivially copyable packet type." );
+
+    static_assert( sizeof( T ) <= MaxPacketBytes, "Packet type exceeds RenderStream::MaxPacketBytes." );
+
+    // Compare by subtraction so a huge extraPayloadBytes cannot wrap the sum.
+    if ( extraPayloadBytes > MaxPacketBytes - sizeof( T ) )
+    {
+      throw std::length_error( "RenderStream packet exceeds MaxPacketBytes" );
+    }
 
     // Total unaligned size = packet struct + extra payload
     const std::size_t unalignedSize = sizeof( T ) + extraPayloadBytes;
@@ -178,8 +193,16 @@ public:
     std::memcpy( m_data.data() + oldSize + offsetof( PacketHeader, size ), &alignedSize16, sizeof( alignedSize16 ) );
   }
 
+  /// Append a packet followed by payloadBytes copied from payload.
+  /// @throws std::invalid_argument if payload is null and payloadBytes is not zero.
+  /// @throws std::length_error as for Write. The stream is left unchanged.
   template <typename T> void WritePayload( const T& packet, const void* payload, std::size_t payloadBytes )
   {
+    if ( payload == nullptr && payloadBytes != 0 )
+    {
+      throw std::invalid_argument( "RenderStream payload is null" );
+    }
+
     const std::size_t offset = m_data.size();
     Write( packet, payloadBytes );
     if ( payloadBytes != 0 )
