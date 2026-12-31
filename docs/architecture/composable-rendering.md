@@ -85,15 +85,15 @@ Select the matching program before writing and issue the draw afterwards. Direct
 
 A packet header stores the packet size in 16 bits, so one packet holds at most `RenderStream::MaxPacketBytes` (65532) bytes, counting header, payload and padding. A `PacketSetUniform` payload is limited to that value less the packet struct (`UniformBinder::MaxPayloadBytes`), for example 1023 `Matrix4` elements on a 64-bit build. Shader and device uniform limits are usually lower and are not checked here.
 
-| Call | Rejected input | Exception | State afterwards |
+| Call | Rejected input | Result | State afterwards |
 | --- | --- | --- | --- |
-| `RenderStream::Write`, `WritePayload` | Packet larger than `MaxPacketBytes` | `std::length_error` | Stream unchanged |
-| `RenderStream::WritePayload` | Null payload with a nonzero length | `std::invalid_argument` | Stream unchanged |
-| `UniformBinder::SetArray` | Null values or zero count | `std::invalid_argument` | Bindings unchanged |
-| `UniformBinder::SetArray` | Payload larger than `MaxPayloadBytes` | `std::length_error` | Bindings unchanged |
-| `ParameterLayout::Add` | Array that cannot fit a uniform packet | `std::invalid_argument` | Layout unchanged |
+| `RenderStream::Write`, `WritePayload` | Packet larger than `MaxPacketBytes` | returns `false` | Stream unchanged |
+| `RenderStream::WritePayload` | Null payload with a nonzero length | returns `false` | Stream unchanged |
+| `UniformBinder::SetArray` | Null values, zero count or payload larger than `MaxPayloadBytes` | returns `false` | Bindings unchanged |
+| `UniformBinder::SetArray` | Unknown name or mismatched type in the schema | returns `false` | Bindings unchanged |
+| `ParameterLayout::Add` | Array that cannot fit a uniform packet | throws `std::invalid_argument` | Layout unchanged |
 
-`SetArray` checks its input before the schema. A valid array with an unknown name or mismatched type is still skipped silently.
+`ParameterLayout::Add` keeps its earlier exception behaviour.
 
 ### Remaining decisions
 

@@ -2,7 +2,6 @@
 #include <Nebulae/Alpha/Shaders/UniformBinder.h>
 
 #include <limits>
-#include <stdexcept>
 #include <vector>
 
 namespace Nebulae
@@ -391,7 +390,7 @@ TEST( UniformBinderTest, SetArrayAcceptsLargestFittingArray )
   const std::vector<Matrix4> matrices( largest );
 
   UniformBinder binder;
-  binder.SetArray( "bones", matrices.data(), largest );
+  ASSERT_TRUE( binder.SetArray( "bones", matrices.data(), largest ) );
 
   ASSERT_EQ( 1, binder.GetBindings().size() );
   EXPECT_EQ( largest, binder.GetBindings()[0].arraySize );
@@ -404,25 +403,25 @@ TEST( UniformBinderTest, SetArrayRejectsInvalidInputAndKeepsPreviousBinding )
   const std::vector<float> values( largest + 1u, 2.0f );
 
   UniformBinder binder;
-  binder.SetArray( "arr", values.data(), 2 );
+  ASSERT_TRUE( binder.SetArray( "arr", values.data(), 2 ) );
 
   // 65537 floats would previously have narrowed to a four-byte payload.
   for ( const std::size_t count :
         { largest + 1u, std::size_t{ 65537 }, std::numeric_limits<std::size_t>::max() } )
   {
-    EXPECT_THROW( binder.SetArray( "arr", values.data(), count ), std::length_error ) << count;
+    EXPECT_FALSE( binder.SetArray( "arr", values.data(), count ) ) << count;
   }
-  EXPECT_THROW( binder.SetArray( "arr", values.data(), 0 ), std::invalid_argument );
-  EXPECT_THROW( binder.SetArray( "arr", static_cast<const float*>( nullptr ), 2 ), std::invalid_argument );
+  EXPECT_FALSE( binder.SetArray( "arr", values.data(), 0 ) );
+  EXPECT_FALSE( binder.SetArray( "arr", static_cast<const float*>( nullptr ), 2 ) );
 
   ASSERT_EQ( 1, binder.GetBindings().size() );
   EXPECT_EQ( 2, binder.GetBindings()[0].arraySize );
   EXPECT_EQ( 2 * sizeof( float ), binder.GetBindings()[0].payload.size() );
 
-  // Rejection does not depend on whether the schema knows the name.
   const UniformDefinitionMap empty;
   binder.SetSchema( &empty );
-  EXPECT_THROW( binder.SetArray( "unknown", values.data(), 0 ), std::invalid_argument );
+  EXPECT_FALSE( binder.SetArray( "unknown", values.data(), 2 ) );
+  EXPECT_EQ( 1, binder.GetBindings().size() );
 }
 
 TEST( UniformBinderTest, SetArrayReplacesByName )

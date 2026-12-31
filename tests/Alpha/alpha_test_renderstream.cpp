@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
-#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -164,7 +163,8 @@ TEST( RenderStreamTest, LargestFittingPacketIsAccepted )
   for ( const std::size_t length : { kMaxUniformPayload, kMaxUniformPayload - 3u } )
   {
     RenderStream stream;
-    stream.WritePayload( MakeTaggedPacket<PacketSetUniform>( PT_SetUniform, 0 ), payload.data(), length );
+    ASSERT_TRUE(
+      stream.WritePayload( MakeTaggedPacket<PacketSetUniform>( PT_SetUniform, 0 ), payload.data(), length ) );
 
     ASSERT_EQ( RenderStream::MaxPacketBytes, stream.Size() );
     EXPECT_EQ( RenderStream::MaxPacketBytes, ReadPacketAt<PacketHeader>( stream, 0u ).size );
@@ -188,14 +188,14 @@ TEST( RenderStreamTest, OversizedPacketIsRejectedAndStreamStaysUsable )
   for ( const std::size_t length :
         { kMaxUniformPayload + 1u, huge, huge - sizeof( PacketSetUniform ), huge - sizeof( PacketSetUniform ) - 2u } )
   {
-    EXPECT_THROW( stream.Write( uniform, length ), std::length_error ) << length;
-    EXPECT_THROW( stream.WritePayload( uniform, &byte, length ), std::length_error ) << length;
+    EXPECT_FALSE( stream.Write( uniform, length ) ) << length;
+    EXPECT_FALSE( stream.WritePayload( uniform, &byte, length ) ) << length;
     ASSERT_EQ( before, std::vector<std::uint8_t>( stream.Data(), stream.Data() + stream.Size() ) );
   }
-  EXPECT_THROW( stream.WritePayload( uniform, nullptr, 4u ), std::invalid_argument );
+  EXPECT_FALSE( stream.WritePayload( uniform, nullptr, 4u ) );
   ASSERT_EQ( before, std::vector<std::uint8_t>( stream.Data(), stream.Data() + stream.Size() ) );
 
-  stream.Write( next );
+  EXPECT_TRUE( stream.Write( next ) );
 
   const std::size_t packetSize = Align4( sizeof( PacketDraw ) );
   ASSERT_EQ( 2u * packetSize, stream.Size() );

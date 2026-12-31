@@ -10,7 +10,6 @@
 
 #include <cstdint>
 #include <cstring>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -91,28 +90,22 @@ public:
   }
 
   /// Set an array of uniform values. Records ONE binding with arraySize = count.
-  /// Invalid input is rejected before the schema is consulted, and leaves all
-  /// existing bindings unchanged.
-  /// @throws std::invalid_argument if values is null or count is zero.
-  /// @throws std::length_error if count * sizeof(T) exceeds MaxPayloadBytes.
-  template <typename T> void SetArray( const std::string& name, const T* values, std::size_t count )
+  /// @return true if the binding was recorded. false, leaving all bindings
+  ///         unchanged, if values is null, count is zero, count * sizeof(T)
+  ///         exceeds MaxPayloadBytes or the schema rejects the name or type.
+  template <typename T> bool SetArray( const std::string& name, const T* values, std::size_t count )
   {
     constexpr UniformType type = UniformTypeTraits<T>::value;
 
-    if ( values == nullptr || count == 0 )
-    {
-      throw std::invalid_argument( "Uniform array requires values and a nonzero count: " + name );
-    }
-
     // Divide so that a huge count cannot wrap the multiplication.
-    if ( count > MaxPayloadBytes / sizeof( T ) )
+    if ( values == nullptr || count == 0 || count > MaxPayloadBytes / sizeof( T ) )
     {
-      throw std::length_error( "Uniform array exceeds MaxPayloadBytes: " + name );
+      return false;
     }
 
     if ( !Validate( name, type ) )
     {
-      return;
+      return false;
     }
 
     const std::size_t payloadBytes = count * sizeof( T );
@@ -120,6 +113,7 @@ public:
     std::memcpy( payload.data(), values, payloadBytes );
 
     UpsertUniform( name, type, static_cast<std::uint16_t>( count ), std::move( payload ) );
+    return true;
   }
 
   /// Set a texture sampler binding.
