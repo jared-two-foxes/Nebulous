@@ -191,6 +191,39 @@ cc_test(
 )
 
 # ============================================================================
+# AlphaCube Sample Tests
+# ============================================================================
+
+cc_test(
+    name = "alphacube_tests",
+    size = "small",
+    srcs = ["AlphaCube_test.cpp"],
+    deps = [
+        ":test_main",
+        "//Samples/AlphaCube:cube_resources",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# Real OpenGL run of the AlphaCube sample. Needs a display, like alphaquad_gl_tests.
+cc_test(
+    name = "alphacube_gl_tests",
+    size = "small",
+    srcs = ["AlphaCubeGL_test.cpp"],
+    deps = [
+        ":test_main",
+        "//RenderSystems/GL:gl_renderer_core",
+        "//Samples/AlphaCube:cube_resources",
+    ],
+    data = ["//Samples/AlphaCube:sample_sources"],
+    tags = [
+        "local",
+        "manual",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# ============================================================================
 # Disabled Tests (library not yet built)
 # ============================================================================
 
@@ -209,6 +242,7 @@ test_suite(
     tests = [
         ":alphaquad_tests",
         ":alphaquad_behavioral_tests",
+        ":alphacube_tests",
         ":common_tests",
         ":alpha_tests",
         ":beta_tests",

@@ -29,7 +29,7 @@ jobs:
       - name: Run renderer and compiler tests
         run: >-
           bazel test //tests:alpha_tests //tests:beta_tests
-          //tests:alphaquad_tests //tests:alphaquad_behavioral_tests --test_output=errors
+          //tests:alphaquad_tests //tests:alphaquad_behavioral_tests //tests:alphacube_tests --test_output=errors
       - name: Build all samples
         run: bazel build --keep_going //Samples/...
 
@@ -51,12 +51,14 @@ jobs:
         run: >-
           bazel test --ignore_dev_dependency --lockfile_mode=off --test_output=errors
           //tests:common_tests //tests:alpha_tests //tests:beta_tests
-          //tests:alphaquad_tests //tests:alphaquad_behavioral_tests
+          //tests:alphaquad_tests //tests:alphaquad_behavioral_tests //tests:alphacube_tests
       - name: Run real OpenGL checks on a virtual display
         run: |
           xvfb-run -a -s "-screen 0 1024x768x24" bazel test --ignore_dev_dependency --lockfile_mode=off \
-            --test_output=all --test_env=DISPLAY --test_env=XAUTHORITY //tests:alphaquad_gl_tests //tests:alpha_matrix_gl_tests
+            --test_output=all --test_env=DISPLAY --test_env=XAUTHORITY //tests:alphaquad_gl_tests //tests:alpha_matrix_gl_tests //tests:alphacube_gl_tests
           xvfb-run -a -s "-screen 0 1024x768x24" bazel run --ignore_dev_dependency --lockfile_mode=off \
             //Samples/AlphaQuad:alpha_quad -- --frames 60
+          xvfb-run -a -s "-screen 0 1024x768x24" bazel run --ignore_dev_dependency --lockfile_mode=off \
+            //Samples/AlphaCube:alpha_cube -- --frames 60
       - name: Build all samples
         run: bazel build --ignore_dev_dependency --lockfile_mode=off --keep_going //Samples/...

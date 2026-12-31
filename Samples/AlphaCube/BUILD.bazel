@@ -1,0 +1,40 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+cc_library(
+    name = "cube_resources",
+    srcs = ["cube_resources.cpp"],
+    hdrs = ["cube_resources.h"],
+    deps = ["//Source/Nebulae/Alpha:alpha"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "sample_sources",
+    srcs = [
+        "BUILD.bazel",
+        "main.cpp",
+        "cube_resources.cpp",
+        "cube_resources.h",
+        "cube_ps.glsl",
+        "cube_vs.glsl",
+    ],
+    visibility = ["//tests:__pkg__"],
+)
+
+cc_binary(
+    name = "alpha_cube",
+    srcs = ["main.cpp"],
+    data = [
+        "cube_vs.glsl",
+        "cube_ps.glsl",
+    ] + select({
+        "@platforms//os:linux": ["//RenderSystems/GL:libnebulous_gl3.so"],
+        "//conditions:default": ["//RenderSystems/GL:nebulous_gl3"],
+    }),
+    linkopts = select({
+        "@platforms//os:windows": ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [":cube_resources"],
+)
