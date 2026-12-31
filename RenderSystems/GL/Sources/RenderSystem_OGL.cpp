@@ -412,7 +412,8 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Vector2>& def, co
   {
     return;
   }
-  glUniform2fvProc( def.logicalIndex, def.arraySize, value.ptr() );
+  // Each typed setter holds one value. Uploading def.arraySize elements would read past it.
+  glUniform2fvProc( def.logicalIndex, 1, value.ptr() );
   CheckForGLError();
 }
 
@@ -422,7 +423,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Vector4>& def, co
   {
     return;
   }
-  glUniform4fvProc( def.logicalIndex, def.arraySize, value.ptr() );
+  glUniform4fvProc( def.logicalIndex, 1, value.ptr() );
   CheckForGLError();
 }
 
@@ -443,7 +444,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Matrix3>& def, co
   {
     return;
   }
-  glUniformMatrix3fvProc( def.logicalIndex, def.arraySize, GL_TRUE, value.ptr() );
+  glUniformMatrix3fvProc( def.logicalIndex, 1, GL_TRUE, value.ptr() );
   CheckForGLError();
 }
 
@@ -453,7 +454,7 @@ void RenderSystem_OGL::SetUniformImpl( const UniformDefinition<Matrix4>& def, co
   {
     return;
   }
-  glUniformMatrix4fvProc( def.logicalIndex, def.arraySize, GL_TRUE, value.ptr() );
+  glUniformMatrix4fvProc( def.logicalIndex, 1, GL_TRUE, value.ptr() );
   CheckForGLError();
 }
 

@@ -169,6 +169,27 @@ cc_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# Real OpenGL run of matrix array reflection and upload. Needs a display, like alphaquad_gl_tests.
+cc_test(
+    name = "alpha_matrix_gl_tests",
+    size = "small",
+    srcs = ["AlphaMatrixArrayGL_test.cpp"],
+    deps = [
+        ":test_main",
+        "//RenderSystems/GL:gl_renderer_core",
+        "//Source/Nebulae/Alpha:alpha",
+    ],
+    data = [
+        "Shaders/matrix_array_fs.glsl",
+        "Shaders/matrix_array_vs.glsl",
+    ],
+    tags = [
+        "local",
+        "manual",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # ============================================================================
 # Disabled Tests (library not yet built)
 # ============================================================================
