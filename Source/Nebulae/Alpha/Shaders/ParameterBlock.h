@@ -64,7 +64,7 @@ public:
     if ( !m_data || m_data->frozen )
       throw std::logic_error( "Parameter layout is frozen or moved from" );
     // The packet header stores the complete four-byte-aligned length in 16 bits.
-    constexpr std::size_t maxPacket = UINT16_MAX & ~std::size_t{ 3 };
+    constexpr std::size_t maxPacket = RenderStream::MaxPacketBytes;
     if ( name.empty() || !count || ( std::is_pointer_v<T> && count != 1 ) ||
          count > ( maxPacket - sizeof( PacketSetUniform ) ) / stride )
       throw std::invalid_argument( "Invalid parameter name or count" );

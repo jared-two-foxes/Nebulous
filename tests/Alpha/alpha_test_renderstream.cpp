@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -145,6 +146,62 @@ TEST( RenderStreamTest, EmptyStreamIterationAfterClearYieldsNoPackets )
 
   EXPECT_EQ( 0u, packetCount );
   EXPECT_EQ( 0u, offset );
+}
+
+// ---------------------------------------------------------------------------
+// Packet size limits
+// ---------------------------------------------------------------------------
+
+constexpr std::size_t kMaxUniformPayload = RenderStream::MaxPacketBytes - sizeof( PacketSetUniform );
+
+static_assert( RenderStream::MaxPacketBytes == 65532u, "Largest aligned 16-bit packet size." );
+
+TEST( RenderStreamTest, LargestFittingPacketIsAccepted )
+{
+  const std::vector<std::uint8_t> payload( kMaxUniformPayload, 0x5Au );
+  // The second length needs three bytes of padding to reach the same packet size.
+  for ( const std::size_t length : { kMaxUniformPayload, kMaxUniformPayload - 3u } )
+  {
+    RenderStream stream;
+    ASSERT_TRUE(
+      stream.WritePayload( MakeTaggedPacket<PacketSetUniform>( PT_SetUniform, 0 ), payload.data(), length ) );
+
+    ASSERT_EQ( RenderStream::MaxPacketBytes, stream.Size() );
+    EXPECT_EQ( RenderStream::MaxPacketBytes, ReadPacketAt<PacketHeader>( stream, 0u ).size );
+    EXPECT_EQ( 0, std::memcmp( stream.Data() + sizeof( PacketSetUniform ), payload.data(), length ) );
+  }
+}
+
+TEST( RenderStreamTest, OversizedPacketIsRejectedAndStreamStaysUsable )
+{
+  constexpr std::size_t huge = std::numeric_limits<std::size_t>::max();
+  const PacketDraw first = MakeTaggedPacket<PacketDraw>( PT_Draw, 0x21 );
+  const PacketDraw next = MakeTaggedPacket<PacketDraw>( PT_Draw, 0x43 );
+  const PacketSetUniform uniform = MakeTaggedPacket<PacketSetUniform>( PT_SetUniform, 0 );
+  const std::uint8_t byte = 0;
+
+  RenderStream stream;
+  stream.Write( first );
+  const std::vector<std::uint8_t> before( stream.Data(), stream.Data() + stream.Size() );
+
+  // First oversized aligned packet, then lengths whose sum or rounding would wrap.
+  for ( const std::size_t length :
+        { kMaxUniformPayload + 1u, huge, huge - sizeof( PacketSetUniform ), huge - sizeof( PacketSetUniform ) - 2u } )
+  {
+    EXPECT_FALSE( stream.Write( uniform, length ) ) << length;
+    EXPECT_FALSE( stream.WritePayload( uniform, &byte, length ) ) << length;
+    ASSERT_EQ( before, std::vector<std::uint8_t>( stream.Data(), stream.Data() + stream.Size() ) );
+  }
+  EXPECT_FALSE( stream.WritePayload( uniform, nullptr, 4u ) );
+  ASSERT_EQ( before, std::vector<std::uint8_t>( stream.Data(), stream.Data() + stream.Size() ) );
+
+  EXPECT_TRUE( stream.Write( next ) );
+
+  const std::size_t packetSize = Align4( sizeof( PacketDraw ) );
+  ASSERT_EQ( 2u * packetSize, stream.Size() );
+  EXPECT_EQ( first.vertexCount, ReadPacketAt<PacketDraw>( stream, 0u ).vertexCount );
+  EXPECT_EQ( packetSize, ReadPacketAt<PacketDraw>( stream, packetSize ).header.size );
+  EXPECT_EQ( next.vertexCount, ReadPacketAt<PacketDraw>( stream, packetSize ).vertexCount );
 }
 
 TEST( RenderStreamTest, SinglePacketRoundTripByHeaderWalk )

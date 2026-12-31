@@ -134,6 +134,10 @@ static_assert( std::is_trivially_copyable_v<PacketDraw>, "PacketDraw must be tri
 class RenderStream
 {
 public:
+  /// Largest packet in bytes, counting header, payload and padding. This is the
+  /// greatest four-byte-aligned value that PacketHeader::size can hold.
+  static constexpr std::size_t MaxPacketBytes = UINT16_MAX & ~3u;
+
   RenderStream() = default;
 
   /// Reset the stream.  Retains allocated capacity (does not deallocate).
@@ -149,9 +153,19 @@ public:
   /// @param packet     The packet to write (must be trivially copyable).
   /// @param extraPayloadBytes  Extra payload bytes appended after the packet
   ///                           (for forward-compatible extensibility).
-  template <typename T> void Write( const T& packet, std::size_t extraPayloadBytes = 0 )
+  /// @return false, leaving the stream unchanged, if sizeof(T) + extraPayloadBytes
+  ///         exceeds MaxPacketBytes.
+  template <typename T> bool Write( const T& packet, std::size_t extraPayloadBytes = 0 )
   {
     static_assert( std::is_trivially_copyable_v<T>, "RenderStream::Write requires a trivially copyable packet type." );
+
+    static_assert( sizeof( T ) <= MaxPacketBytes, "Packet type exceeds RenderStream::MaxPacketBytes." );
+
+    // Compare by subtraction so a huge extraPayloadBytes cannot wrap the sum.
+    if ( extraPayloadBytes > MaxPacketBytes - sizeof( T ) )
+    {
+      return false;
+    }
 
     // Total unaligned size = packet struct + extra payload
     const std::size_t unalignedSize = sizeof( T ) + extraPayloadBytes;
@@ -176,16 +190,29 @@ public:
     // from strict-aliasing violations (writing a typed pointer into uint8_t storage).
     const std::uint16_t alignedSize16 = static_cast<std::uint16_t>( alignedSize );
     std::memcpy( m_data.data() + oldSize + offsetof( PacketHeader, size ), &alignedSize16, sizeof( alignedSize16 ) );
+    return true;
   }
 
-  template <typename T> void WritePayload( const T& packet, const void* payload, std::size_t payloadBytes )
+  /// Append a packet followed by payloadBytes copied from payload.
+  /// @return false, leaving the stream unchanged, if payload is null and
+  ///         payloadBytes is not zero, or the packet is too large for Write.
+  template <typename T> bool WritePayload( const T& packet, const void* payload, std::size_t payloadBytes )
   {
+    if ( payload == nullptr && payloadBytes != 0 )
+    {
+      return false;
+    }
+
     const std::size_t offset = m_data.size();
-    Write( packet, payloadBytes );
+    if ( !Write( packet, payloadBytes ) )
+    {
+      return false;
+    }
     if ( payloadBytes != 0 )
     {
       std::memcpy( m_data.data() + offset + sizeof( T ), payload, payloadBytes );
     }
+    return true;
   }
 
 private:

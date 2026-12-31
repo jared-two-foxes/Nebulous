@@ -2,6 +2,7 @@
 #define NEBULAE_ALPHA_SHADERS_UNIFORMBINDER_H_
 
 #include <Nebulae/Common/Common.h>
+#include <Nebulae/Alpha/RenderStream/RenderStream.h>
 #include <Nebulae/Alpha/Shaders/UniformType.h>
 #include <Nebulae/Alpha/Shaders/UniformTypeTraits.h>
 #include <Nebulae/Alpha/Shaders/UniformLookup.h>
@@ -64,6 +65,9 @@ struct SamplerBinding
 class UniformBinder
 {
 public:
+  /// Largest array payload that still fits in one PacketSetUniform.
+  static constexpr std::size_t MaxPayloadBytes = RenderStream::MaxPacketBytes - sizeof( PacketSetUniform );
+
   /// Provide an optional validation schema. Pass nullptr to disable validation.
   void SetSchema( const UniformDefinitionMap* schema ) { m_schema = schema; }
 
@@ -86,20 +90,30 @@ public:
   }
 
   /// Set an array of uniform values. Records ONE binding with arraySize = count.
-  template <typename T> void SetArray( const std::string& name, const T* values, std::uint16_t count )
+  /// @return true if the binding was recorded. false, leaving all bindings
+  ///         unchanged, if values is null, count is zero, count * sizeof(T)
+  ///         exceeds MaxPayloadBytes or the schema rejects the name or type.
+  template <typename T> bool SetArray( const std::string& name, const T* values, std::size_t count )
   {
     constexpr UniformType type = UniformTypeTraits<T>::value;
 
-    if ( !Validate( name, type ) )
+    // Divide so that a huge count cannot wrap the multiplication.
+    if ( values == nullptr || count == 0 || count > MaxPayloadBytes / sizeof( T ) )
     {
-      return;
+      return false;
     }
 
-    const std::uint16_t payloadBytes = static_cast<std::uint16_t>( count * sizeof( T ) );
+    if ( !Validate( name, type ) )
+    {
+      return false;
+    }
+
+    const std::size_t payloadBytes = count * sizeof( T );
     std::vector<std::uint8_t> payload( payloadBytes );
     std::memcpy( payload.data(), values, payloadBytes );
 
-    UpsertUniform( name, type, count, std::move( payload ) );
+    UpsertUniform( name, type, static_cast<std::uint16_t>( count ), std::move( payload ) );
+    return true;
   }
 
   /// Set a texture sampler binding.
