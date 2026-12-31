@@ -95,6 +95,16 @@ A packet header stores the packet size in 16 bits, so one packet holds at most `
 
 `ParameterLayout::Add` keeps its earlier exception behaviour.
 
+### Matrix arrays
+
+* GL reflects `uniform mat4 bones[2]` as `bones[0]`, with type `UT_MATRIX_4X4`, `arraySize` 2 and the location of the first element. Lookups accept `bones` or `bones[0]`. `arraySize` is the active length, which can be shorter than the declared one if the shader does not use the last elements.
+* `Matrix3` and `Matrix4` are row-major in memory and are uploaded with transpose set, so the element at (row, column) is `m[column][row]` in GLSL.
+* A `PacketSetUniform` of `count` matrices carries `count * 36` or `count * 64` payload bytes. The interpreter skips a packet whose payload does not match and carries on.
+* `UniformBinder::SetArray` checks the name and type, not the array length. A shorter write replaces the leading elements. GL ignores elements past the end of an array. `StreamCompiler` drops a binding that is longer than the array, and `ParameterBlock` requires the exact count.
+* The typed `SetUniformBinding` setters upload one value: the first element of an array.
+
+`//tests:alpha_tests` covers this with stubbed GL entry points. `//tests:alpha_matrix_gl_tests` (Linux, tagged `manual`, needs a display) checks it by reading pixels from the real GL3 renderer. It has been run on Mesa software rendering only.
+
 ### Remaining decisions
 
 - Can providers become optional adapters that populate blocks? Check invocation timing, pass-dependent values, wrapped sprite callbacks and animation playback before retiring any API.

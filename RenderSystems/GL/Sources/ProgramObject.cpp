@@ -2,6 +2,7 @@
 #include "Includes/ProgramObject.h"
 #include <Includes/GLContext.h>
 #include "Includes/HardwareShaderImpl_OGL.h"
+#include <Nebulae/Alpha/Shaders/UniformLookup.h>
 
 PFNGLATTACHSHADERPROC glAttachShaderProc = NULL;
 PFNGLCREATEPROGRAMPROC glCreateProgramProc = NULL;
@@ -104,7 +105,8 @@ HardwareShader* ProgramObject::GetFragmentShader() const { return m_fragmentShad
 
 const UniformDefinitionBase ProgramObject::FindUniformByName( const char* name ) const
 {
-  UniformDefinitionMap::const_iterator it = m_uniformDefinitions.find( name );
+  // GL reflects an array by its first element ("bones[0]"), so accept the base name as well.
+  const auto it = FindUniformDefinition( m_uniformDefinitions, name );
   if ( it == m_uniformDefinitions.end() )
   {
     return UniformDefinitionBase();

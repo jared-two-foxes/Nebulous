@@ -52,10 +52,10 @@ jobs:
           bazel test --ignore_dev_dependency --lockfile_mode=off --test_output=errors
           //tests:common_tests //tests:alpha_tests //tests:beta_tests
           //tests:alphaquad_tests //tests:alphaquad_behavioral_tests
-      - name: Run AlphaQuad on a virtual display
+      - name: Run real OpenGL checks on a virtual display
         run: |
           xvfb-run -a -s "-screen 0 1024x768x24" bazel test --ignore_dev_dependency --lockfile_mode=off \
-            --test_output=all --test_env=DISPLAY --test_env=XAUTHORITY //tests:alphaquad_gl_tests
+            --test_output=all --test_env=DISPLAY --test_env=XAUTHORITY //tests:alphaquad_gl_tests //tests:alpha_matrix_gl_tests
           xvfb-run -a -s "-screen 0 1024x768x24" bazel run --ignore_dev_dependency --lockfile_mode=off \
             //Samples/AlphaQuad:alpha_quad -- --frames 60
       - name: Build all samples
