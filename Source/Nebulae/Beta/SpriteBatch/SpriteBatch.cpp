@@ -11,6 +11,8 @@
 #include <Nebulae/Beta/Material/Material.h>
 #include <Nebulae/Beta/Overlay/ScreenDraw.h>
 
+#include <algorithm>
+
 
 using namespace Nebulae;
 
@@ -99,24 +101,6 @@ void SpriteBatch::AddQuad( GlyphState* state, std::size_t count )
       continue;
     }
 
-    const Texture* texture = state[i].sub_texture->GetTexture();
-
-    auto it = m_quads.find( const_cast<Texture*>( texture ) );
-    if ( it == m_quads.end() )
-    {
-      // Push new VertexList pair into array.
-      auto result = m_quads.insert( std::make_pair( const_cast<Texture*>( texture ), VertexArray() ) );
-      NE_ASSERT( result.second, "Failed to insert List for texture." );
-      it = result.first;
-    }
-
-    VertexArray& array = ( *it ).second;
-    if ( array.remaining < 6 ) //< magic number 6 since each quad has 6 vertices.
-    {
-      // Have to flush all the arrays.
-      Draw();
-    }
-
     const RenderSystem::WindowPtr window = m_renderDevice->GetWindow();
     const int windowHeight = window->GetHeight();
 
@@ -135,20 +119,50 @@ void SpriteBatch::AddQuad( GlyphState* state, std::size_t count )
     float tx2 = maxCoord.x;
     float ty2 = maxCoord.y;
 
-    // todo: Handle case where Vertex fails to add due to exceeding past count bounds.
-    array.AddVertex( QuadVertex( Point( static_cast<int>( x1 ), static_cast<int>( y1 ) ), state[i].depth,
-                                 state[i].colour, Vector4( tx1, ty1, 0, 0 ) ) ); // float-to-int, pixel coordinates
-    array.AddVertex( QuadVertex( Point( static_cast<int>( x2 ), static_cast<int>( y1 ) ), state[i].depth,
-                                 state[i].colour, Vector4( tx2, ty1, 0, 0 ) ) ); // float-to-int, pixel coordinates
-    array.AddVertex( QuadVertex( Point( static_cast<int>( x1 ), static_cast<int>( y2 ) ), state[i].depth,
-                                 state[i].colour, Vector4( tx1, ty2, 0, 0 ) ) ); // float-to-int, pixel coordinates
-    array.AddVertex( QuadVertex( Point( static_cast<int>( x2 ), static_cast<int>( y1 ) ), state[i].depth,
-                                 state[i].colour, Vector4( tx2, ty1, 0, 0 ) ) ); // float-to-int, pixel coordinates
-    array.AddVertex( QuadVertex( Point( static_cast<int>( x2 ), static_cast<int>( y2 ) ), state[i].depth,
-                                 state[i].colour, Vector4( tx2, ty2, 0, 0 ) ) ); // float-to-int, pixel coordinates
-    array.AddVertex( QuadVertex( Point( static_cast<int>( x1 ), static_cast<int>( y2 ) ), state[i].depth,
-                                 state[i].colour, Vector4( tx1, ty2, 0, 0 ) ) ); // float-to-int, pixel coordinates
+    const Point lower( static_cast<int>( x1 ), static_cast<int>( y1 ) ); // float-to-int, pixel coordinates
+    const Point upper( static_cast<int>( x2 ), static_cast<int>( y2 ) ); // float-to-int, pixel coordinates
+
+    Run& run = FindRun( state[i].sub_texture->GetTexture(), lower, upper );
+    const auto addVertex = [&]( int x, int y, float u, float v )
+    {
+      run.vertices.emplace_back( Point( x, y ), state[i].depth, state[i].colour, Vector4( u, v, 0, 0 ) );
+    };
+    addVertex( lower.x, lower.y, tx1, ty1 );
+    addVertex( upper.x, lower.y, tx2, ty1 );
+    addVertex( lower.x, upper.y, tx1, ty2 );
+    addVertex( upper.x, lower.y, tx2, ty1 );
+    addVertex( upper.x, upper.y, tx2, ty2 );
+    addVertex( lower.x, upper.y, tx1, ty2 );
   }
+}
+
+SpriteBatch::Run& SpriteBatch::FindRun( const Texture* texture, const Point& lower, const Point& upper )
+{
+  NE_ASSERT( texture, "Quad is not associated with a valid Texture" );
+
+  const Point quadLower( std::min( lower.x, upper.x ), std::min( lower.y, upper.y ) );
+  const Point quadUpper( std::max( lower.x, upper.x ), std::max( lower.y, upper.y ) );
+
+  // Search from the newest run back. The quad may move past a run only if it does not overlap it.
+  for ( auto run = m_runs.rbegin(); run != m_runs.rend(); ++run )
+  {
+    if ( run->texture == texture && run->vertices.size() + 6 <= MAX_VERTICES_PER_BUFFER )
+    {
+      run->lower = Point( std::min( run->lower.x, quadLower.x ), std::min( run->lower.y, quadLower.y ) );
+      run->upper = Point( std::max( run->upper.x, quadUpper.x ), std::max( run->upper.y, quadUpper.y ) );
+      return *run;
+    }
+
+    // Quads that only share an edge cover no common pixel.
+    if ( quadLower.x < run->upper.x && run->lower.x < quadUpper.x && quadLower.y < run->upper.y &&
+         run->lower.y < quadUpper.y )
+    {
+      break;
+    }
+  }
+
+  m_runs.push_back( { texture, {}, quadLower, quadUpper } );
+  return m_runs.back();
 }
 
 void SpriteBatch::AddQuad( const Nebulae::Point& upperLeft, const Nebulae::Point& lowerRight, const Colour& colour,
@@ -178,31 +192,23 @@ void SpriteBatch::Draw()
   NE_ASSERT( window, "Unable to retrieve the window object that the RenderDevice is bound to." );
   const Matrix4 projection = MakeScreenProjection( window->GetWidth(), window->GetHeight() );
 
-  for ( auto& quad : m_quads )
+  for ( const Run& run : m_runs )
   {
-    VertexArray& array = quad.second;
-    if ( array.GetUsed() == 0 )
-    {
-      continue;
-    }
-
-    NE_ASSERT( quad.first, "VertexList is not associated with a valid Texture" );
-
-    // The vertices must be in the buffer before the stream that draws them is executed. The textures share one
-    // buffer, so each one is uploaded and submitted in turn.
+    // The vertices must be in the buffer before the stream that draws them is executed. The runs share one buffer,
+    // so each one is uploaded and submitted in turn.
     if ( m_buffer )
     {
-      m_buffer->WriteData( 0, MAX_VERTICES_PER_BUFFER * sizeof( QuadVertex ), array.vertices.data(), true );
+      m_buffer->WriteData( 0, run.vertices.size() * sizeof( QuadVertex ), run.vertices.data(), true );
     }
 
     UniformBinder uniforms;
     uniforms.Set( "projection", projection );
-    uniforms.SetTexture( "diffuseTexture", quad.first, 0 );
+    uniforms.SetTexture( "diffuseTexture", run.texture, 0 );
 
     m_stream.Clear();
-    WriteScreenDraw( m_stream, *pass, uniforms, m_buffer, m_inputLayout, sizeof( QuadVertex ), array.GetUsed() );
+    WriteScreenDraw( m_stream, *pass, uniforms, m_buffer, m_inputLayout, sizeof( QuadVertex ), run.vertices.size() );
     m_renderDevice->ExecuteStream( m_stream );
-
-    array.Clear();
   }
+
+  m_runs.clear();
 }

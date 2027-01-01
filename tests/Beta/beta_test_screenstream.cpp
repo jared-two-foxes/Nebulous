@@ -26,7 +26,9 @@
 
 #include <cstring>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace Nebulae;
@@ -265,6 +267,90 @@ TEST_F( ScreenStreamFixture, SpriteBatchUploadsThenSubmitsEachTexture )
   // Nothing is left to draw once the batch has been submitted.
   batcher.Draw();
   EXPECT_EQ( 2u, m_submissions.size() );
+}
+
+class SpriteBatchOrderFixture : public ScreenStreamFixture
+{
+protected:
+  void SetUp() override
+  {
+    ScreenStreamFixture::SetUp();
+    ASSERT_TRUE( m_batcher.emplace( m_device ).Init() );
+    m_first = m_device->CreateTexture( "white.png" );
+    m_second = m_device->CreateTexture( "gradient.png" );
+    m_firstSprite.emplace( m_first );
+    m_secondSprite.emplace( m_second );
+    ForbidImperativeCalls();
+  }
+
+  void Add( const std::optional<SubTexture>& sprite, int left, int top, int right, int bottom )
+  {
+    m_batcher->AddQuad( Point( left, top ), Point( right, bottom ), CLR_WHITE, &*sprite );
+  }
+
+  /// The texture and vertex count of each submission, in order.
+  std::vector<std::pair<const Texture*, std::size_t>> DrawBatch()
+  {
+    m_batcher->Draw();
+    std::vector<std::pair<const Texture*, std::size_t>> draws;
+    for ( const Submission& submission : m_submissions )
+    {
+      draws.emplace_back( submission.textures.at( 0 ), submission.vertexCount );
+    }
+    return draws;
+  }
+
+  using Draws = std::vector<std::pair<const Texture*, std::size_t>>;
+
+  std::optional<SpriteBatch> m_batcher;
+  Texture* m_first = nullptr;
+  Texture* m_second = nullptr;
+  std::optional<SubTexture> m_firstSprite;
+  std::optional<SubTexture> m_secondSprite;
+};
+
+TEST_F( SpriteBatchOrderFixture, OverlappingQuadsAreDrawnInTheOrderTheyWereAdded )
+{
+  Add( m_firstSprite, 0, 0, 10, 10 );
+  Add( m_secondSprite, 5, 5, 15, 15 );
+  Add( m_firstSprite, 8, 8, 18, 18 );
+  Add( m_secondSprite, 9, 9, 19, 19 );
+
+  EXPECT_EQ( ( Draws{ { m_first, 6 }, { m_second, 6 }, { m_first, 6 }, { m_second, 6 } } ), DrawBatch() );
+}
+
+TEST_F( SpriteBatchOrderFixture, QuadsThatDoNotOverlapShareADraw )
+{
+  // The second row touches the first along an edge, which is not an overlap.
+  Add( m_firstSprite, 0, 0, 10, 10 );
+  Add( m_secondSprite, 10, 0, 20, 10 );
+  Add( m_firstSprite, 0, 10, 10, 20 );
+  Add( m_secondSprite, 10, 10, 20, 20 );
+
+  EXPECT_EQ( ( Draws{ { m_first, 12 }, { m_second, 12 } } ), DrawBatch() );
+}
+
+TEST_F( SpriteBatchOrderFixture, OverlappingQuadsOfOneTextureShareADraw )
+{
+  Add( m_firstSprite, 0, 0, 10, 10 );
+  Add( m_firstSprite, 5, 5, 15, 15 );
+
+  EXPECT_EQ( ( Draws{ { m_first, 12 } } ), DrawBatch() );
+}
+
+TEST_F( SpriteBatchOrderFixture, AFullBufferStartsANewDrawWithoutSubmittingEarly )
+{
+  // 341 quads are as many as the vertex buffer holds.
+  for ( int i = 0; i < 341; ++i )
+  {
+    Add( m_firstSprite, 0, 0, 10, 10 );
+  }
+  Add( m_secondSprite, 5, 5, 15, 15 );
+  Add( m_firstSprite, 8, 8, 18, 18 );
+  Add( m_firstSprite, 100, 100, 110, 110 );
+  EXPECT_TRUE( m_submissions.empty() );
+
+  EXPECT_EQ( ( Draws{ { m_first, 2046 }, { m_second, 6 }, { m_first, 12 } } ), DrawBatch() );
 }
 
 } // namespace

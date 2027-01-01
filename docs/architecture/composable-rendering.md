@@ -28,7 +28,9 @@ An unused feature should require no setup, per-instance storage or frame process
 The queue can mix producers because compilation no longer follows pointers into a scene graph. The stream can also come from an Alpha-only application. Keep these two boundaries explicit.
 
 Screen-space drawing takes the same route. `OverlayRenderer` submits one stream for each quad, so quads reach the
-backend in call order. `SpriteBatch` uploads the vertices for a texture and then submits one stream to draw them.
+backend in call order. `SpriteBatch` keeps runs of vertices in draw order. A quad joins an earlier run with the same
+texture only if it overlaps nothing added since, so overlapping quads stack in call order. `Draw` uploads each run and
+submits one stream for it; nothing is submitted before then.
 Neither writes a render state packet: `WidgetRenderer` still sets blending, depth testing and clipping itself. Both
 bind each pass once during `Init`, because the OpenGL backend links a program only when it is first bound and its
 uniforms cannot be reflected before that.
