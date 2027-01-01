@@ -1,15 +1,24 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 # ============================================================================
 # BUILD.bazel — GuiTest Sample
 # Samples/GuiTest/BUILD.bazel
 # ============================================================================
 
+# The pages are a library so that a test can click through them.
+cc_library(
+    name = "menu_pages",
+    srcs = ["MenuPages.cpp"],
+    hdrs = ["MenuPages.h"],
+    visibility = ["//tests:__pkg__"],
+    deps = ["//Source/Nebulae/Beta:beta"],
+)
+
 cc_binary(
     name = "gui_test",
     srcs = glob(
         ["*.cpp", "*.h"],
-        exclude = ["iOS/**"],
+        exclude = ["iOS/**", "MenuPages.*"],
         allow_empty = True,
     ),
     data = glob(
@@ -25,5 +34,5 @@ cc_binary(
         "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],
-    deps = ["//Source/Nebulae:nebulae"],
+    deps = [":menu_pages", "//Source/Nebulae:nebulae"],
 )

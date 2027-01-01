@@ -33,10 +33,12 @@
 
 #include <GL/gl.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <memory>
 #include <utility>
+#include <vector>
 
 using namespace Nebulae;
 
@@ -411,6 +413,56 @@ TEST_F( ScreenStreamGL, WidgetRendererDrawsTheCaretOfTheFocusedEditControlAtItsC
   EXPECT_EQ( 0, textPixels( 102, left ) );
   EXPECT_GT( textPixels( left, left + 30 ), 0 );
   ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+}
+
+TEST_F( ScreenStreamGL, EverySizeOfAFontKeepsItsOwnGlyphs )
+{
+  SpriteBatch batcher( m_renderer );
+  ASSERT_TRUE( batcher.Init() );
+  GuiManager gui( m_platform->GetFileSystem(), m_renderer );
+  WidgetRenderer widgets( m_platform->GetFileSystem(), &batcher, m_renderer );
+  ASSERT_TRUE( widgets.Init() );
+
+  const WidgetFactory factory;
+  const auto label = [&]( int y, unsigned int points )
+  {
+    return std::unique_ptr<TextControl>( factory.CreateTextControl(
+      100, y, 300, 60, "Nebulous", gui.GetFont( "fonts/consola.ttf", points ), CLR_WHITE, FORMAT_LEFT | FORMAT_TOP ) );
+  };
+  const auto inkIn = [&]( int top )
+  {
+    std::vector<int> ink;
+    for ( int y = top; y < top + 40; ++y )
+    {
+      for ( int x = 100; x < 280; ++x )
+      {
+        ink.push_back( ReadColour( x, y )[1] > 128 ? 1 : 0 );
+      }
+    }
+    return ink;
+  };
+  const auto draw = [&]()
+  {
+    m_renderer->Clear();
+    widgets.Render( gui.GetRegisteredWidgets(), gui.GetFocusWidget() );
+    glFinish();
+  };
+
+  const auto small = label( 200, 16 );
+  gui.Register( small.get() );
+  draw();
+  const std::vector<int> smallAlone = inkIn( 200 );
+  EXPECT_GT( std::count( smallAlone.begin(), smallAlone.end(), 1 ), 60 );
+
+  // At 36 points the glyphs need more than one texture, and they come from the same file as the smaller size.
+  const auto large = label( 100, 36 );
+  gui.Register( large.get() );
+  draw();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  const std::vector<int> largeInk = inkIn( 100 );
+  EXPECT_GT( std::count( largeInk.begin(), largeInk.end(), 1 ), 300 );
+  EXPECT_EQ( smallAlone, inkIn( 200 ) ) << "loading the larger size changed the smaller text";
 }
 
 TEST_F( ScreenStreamGL, CentredAndBottomAlignedTextStaysInItsBox )

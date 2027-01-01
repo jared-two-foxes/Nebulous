@@ -4,55 +4,48 @@
 #include <Nebulae/Beta/StateStack/State.h>
 #include <Nebulae/Common/Common.h>
 
+#include <memory>
+#include <vector>
+
 namespace Nebulae
 {
-class Camera;
-class FontManager;
-class GuiInputListener;
 class GuiManager;
+class MenuPages;
 class RenderSystem;
-class WidgetRenderer;
 class SpriteBatch;
 class SubTexture;
+class UserInterfaceInputListener;
+class WidgetRenderer;
 
-/** GuiSampleState.
+/** Shows how to use the GUI: set up the manager and renderer, feed the manager input, and build pages of widgets.
  */
 class GuiSampleState : public State
 {
-public:
-  typedef std::shared_ptr<RenderSystem> RenderSystemPtr;
-
 private:
-  RenderSystemPtr m_pRenderSystem; /// The rendering system. Strong Reference.
-  Camera* m_pCamera;               /// The camera for scene. Strong Reference.
-  GuiManager* m_pGuiManager;       /// The gui manager. Strong Reference.
-  GuiInputListener* m_inputListener;
-  FontManager* m_fontMgr;
-  WidgetRenderer* m_renderer = nullptr;
+  std::shared_ptr<RenderSystem> m_renderSystem;
+  std::shared_ptr<GuiManager> m_gui;
+  std::unique_ptr<UserInterfaceInputListener> m_inputListener;
   std::unique_ptr<SpriteBatch> m_batcher;
-  std::vector<std::unique_ptr<SubTexture>> m_buttonGraphics;
+  std::unique_ptr<WidgetRenderer> m_renderer;
+  std::vector<std::unique_ptr<SubTexture>> m_graphics;
+  std::unique_ptr<MenuPages> m_pages;
 
 public:
   /** \name Structors */ ///@{
   GuiSampleState( const std::string& name );
-  virtual ~GuiSampleState();
+  ~GuiSampleState() override;
   //@}
 
   /** \name Mutators */ ///@{
-  virtual void Enter( StateStack* caller );
-  virtual void Exit( StateStack* caller );
-  virtual void Update( float fDeltaTimeStep, StateStack* pCaller );
-  virtual void Render() const;
-  //@}
-
-  /** \name Accessors */ ///@{
-  Camera* GetCamera() const { return m_pCamera; }
-  const RenderSystemPtr GetRenderSystem() const { return m_pRenderSystem; }
+  void Enter( StateStack* caller ) override;
+  void Exit( StateStack* caller ) override;
+  void Update( float fDeltaTimeStep, StateStack* pCaller ) override;
+  void Render() const override;
   //@}
 
 private:
-  void SetupInternalSystems( StateStack* caller );
-  void SetupGuiComponents( StateStack* caller );
+  bool SetupGui( StateStack* caller );
+  void SetupPages();
 
 }; // GuiSampleState
 
