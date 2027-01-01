@@ -111,15 +111,12 @@ TEST_F( WidgetRendererFixture, Render_DrawsACaretOnlyInTheFocusedEditControl )
   using ::testing::_;
 
   ::testing::DefaultValue<UniformDefinitionBase>::Set( UniformDefinitionBase() );
-  // Loading a font fills textures and looks up input layouts, which the mock device otherwise cannot create. The
-  // layout reports its own copy of the quad declaration, because the renderer frees the one it passes in.
-  VertexDeceleration quad( 2 );
-  quad.AddElement( VET_FLOAT2, VES_POSITION, 0 );
+  // Loading a font fills textures and looks up input layouts, which the mock device otherwise cannot create.
   ON_CALL( *device, CreateTextureImpl( _ ) )
     .WillByDefault( []( const std::string& name ) { return new TextureImpl( name ); } );
   ON_CALL( *device, CreateInputLayoutImpl( _, _ ) )
-    .WillByDefault( [&quad]( const VertexDeceleration*, const HardwareShader* shader )
-                    { return new InputLayoutImpl( &quad, shader ); } );
+    .WillByDefault( []( const VertexDeceleration* declaration, const HardwareShader* shader )
+                    { return new InputLayoutImpl( declaration, shader ); } );
   renderer->Init();
 
   GuiManager mgr( fileSystem, device );
