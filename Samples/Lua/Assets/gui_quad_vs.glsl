@@ -22,5 +22,5 @@ void main(void)
   p += offset;
 	
   // Generate the vertex position
-  gl_Position = vec4( p, -10.0, 1.0 ) * projection;
+  gl_Position = projection * vec4( p, -10.0, 1.0 );
 }

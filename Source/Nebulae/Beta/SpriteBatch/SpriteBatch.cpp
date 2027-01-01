@@ -5,11 +5,11 @@
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
-#include <Nebulae/Alpha/Shaders/UniformDefinition.h>
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
 
 #include <Nebulae/Beta/Material/Material.h>
+#include <Nebulae/Beta/Overlay/ScreenDraw.h>
 
 
 using namespace Nebulae;
@@ -51,6 +51,10 @@ bool SpriteBatch::Init()
   Pass* pass = m_material->CreatePass();
   pass->SetVertexShader( vertexShader );
   pass->SetPixelShader( pixelShader );
+  if ( !ReflectScreenPass( *m_renderDevice, *pass ) )
+  {
+    NE_LOG_WARN( "SpriteBatch", "Failed to reflect the batch shaders; their uniforms will not be set." );
+  }
 
 
   //
@@ -79,6 +83,8 @@ bool SpriteBatch::Init()
   }
 
   delete pVertexDecl;
+  m_buffer = pBuffer;
+  m_inputLayout = pInputLayout;
 
   return ( ( m_material != nullptr ) && ( pBuffer != nullptr ) && ( pInputLayout != nullptr ) );
 }
@@ -162,44 +168,15 @@ void SpriteBatch::Draw()
   NE_ASSERT( m_renderDevice, "Null renderer passed to RenderWidget" );
   NE_ASSERT( m_material->GetPassCount() == 1, "Material is expected to have a single pass." );
 
-  size_t offset = 0;
-  size_t stride = sizeof( QuadVertex );
-  HardwareBuffer* buffer = m_renderDevice->FindBufferByName( "BatchBuffer" );
-  InputLayout* inputLayout = m_renderDevice->FindInputLayoutByName( "BatchLayout" );
-
-  //
-  // Bind the material pass.
-  //
   Pass* pass = m_material->GetPass( 0 );
   if ( nullptr == pass )
   {
     return;
   }
 
-  m_renderDevice->SetOperationType( OT_TRIANGLES );
-
-  m_renderDevice->SetShaders( pass->GetVertexShader(), pass->GetPixelShader() );
-
   const RenderSystem::WindowPtr window = m_renderDevice->GetWindow();
   NE_ASSERT( window, "Unable to retrieve the window object that the RenderDevice is bound to." );
-
-  const Real fLeft = 0.0f;
-  const Real fRight = (Real)window->GetWidth();
-  const Real fBottom = 0.0f;
-  const Real fTop = (Real)window->GetHeight();
-
-  // Setup bounds that we wish to be visible.
-  const Real fNear = 0.001f;
-  const Real fFar = 1000.0f;
-
-  // Create the ortho matrix.
-  Matrix4 projection;
-  projection.MakeOrthoMatrix( fLeft, fRight, fBottom, fTop, fNear, fFar );
-
-  // Grab the material that we are using.
-  UniformDefinition<Matrix4> projectionDef = m_renderDevice->GetUniformByName<Matrix4>( "projection" );
-  m_renderDevice->SetUniformBinding( projectionDef, projection );
-
+  const Matrix4 projection = MakeScreenProjection( window->GetWidth(), window->GetHeight() );
 
   for ( auto& quad : m_quads )
   {
@@ -209,48 +186,22 @@ void SpriteBatch::Draw()
       continue;
     }
 
-    //
-    // Create the uniform values for current pass.
-    //
-    UniformDefinition<Texture*> diffuseVarDef = m_renderDevice->GetUniformByName<Texture*>( "diffuseTexture" );
     NE_ASSERT( quad.first, "VertexList is not associated with a valid Texture" );
-    int32 identifier = quad.first->GetIdentifier();
-    m_renderDevice->SetUniformBinding( diffuseVarDef, quad.first );
 
-
-    //
-    // Push data to buffer.
-    //
-    std::size_t length = MAX_VERTICES_PER_BUFFER * sizeof( QuadVertex );
-    const QuadVertex* source = array.vertices.data();
-    if ( buffer )
+    // The vertices must be in the buffer before the stream that draws them is executed. The textures share one
+    // buffer, so each one is uploaded and submitted in turn.
+    if ( m_buffer )
     {
-      buffer->WriteData( 0, length, source, true );
+      m_buffer->WriteData( 0, MAX_VERTICES_PER_BUFFER * sizeof( QuadVertex ), array.vertices.data(), true );
     }
 
+    UniformBinder uniforms;
+    uniforms.Set( "projection", projection );
+    uniforms.SetTexture( "diffuseTexture", quad.first, 0 );
 
-    //
-    // Bind the Vertex Buffer
-    //
-    if ( buffer )
-    {
-      m_renderDevice->SetVertexBuffers( 0, buffer, stride, offset );
-    }
-
-
-    //
-    // Bind the vertex input layout.
-    //
-    if ( inputLayout )
-    {
-      m_renderDevice->SetInputLayout( inputLayout );
-    }
-
-
-    //
-    // Draw the geometry.
-    //
-    m_renderDevice->Draw( array.GetUsed(), 0 );
+    m_stream.Clear();
+    WriteScreenDraw( m_stream, *pass, uniforms, m_buffer, m_inputLayout, sizeof( QuadVertex ), array.GetUsed() );
+    m_renderDevice->ExecuteStream( m_stream );
 
     array.Clear();
   }

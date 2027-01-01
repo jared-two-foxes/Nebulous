@@ -27,6 +27,16 @@ An unused feature should require no setup, per-instance storage or frame process
 
 The queue can mix producers because compilation no longer follows pointers into a scene graph. The stream can also come from an Alpha-only application. Keep these two boundaries explicit.
 
+Screen-space drawing takes the same route. `OverlayRenderer` submits one stream for each quad, so quads reach the
+backend in call order. `SpriteBatch` uploads the vertices for a texture and then submits one stream to draw them.
+Neither writes a render state packet: `WidgetRenderer` still sets blending, depth testing and clipping itself. Both
+bind each pass once during `Init`, because the OpenGL backend links a program only when it is first bound and its
+uniforms cannot be reflected before that.
+
+The matrices from `Matrix4::MakeOrthoMatrix` multiply column vectors, so screen-space vertex shaders must write
+`projection * vertex`. The complex quad shader, which draws bevels and borders, still writes the other order and also
+ignores the corner uniforms, so borders do not appear on the OpenGL backend.
+
 ## Proposed submission boundary
 
 A producer should supply lightweight [Geometry](../../Source/Nebulae/Beta/Scene/Geometry.h), a material, a layer and any instance data. A quad needs a vertex declaration, buffers, topology and counts. A mesh asset may supply several such descriptions. Loading, bounds, skeletons and submeshes are optional asset concerns.

@@ -3,13 +3,18 @@
 
 #include <Nebulae/Common/Common.h>
 
+#include <Nebulae/Alpha/RenderStream/RenderStream.h>
+
 namespace Nebulae
 {
 
+class HardwareBuffer;
+class InputLayout;
 class RenderSystem;
 class Material;
 class SpriteBatch;
 class SubTexture;
+class Texture;
 
 class OverlayRenderer
 {
@@ -22,6 +27,14 @@ protected:
   Material* m_complexMaterial;    ///< Material to use when rendering for the complex quad.
 
   SpriteBatch* m_batcher;
+
+private:
+  HardwareBuffer* m_quadBuffer{ nullptr }; ///< Unit quad shared by every immediate draw.
+  InputLayout* m_quadLayout{ nullptr };    ///< Layout of the unit quad.
+  mutable Texture* m_whiteTexture{ nullptr }; ///< Used by quads without a texture, loaded on first use.
+  mutable RenderStream m_stream;           ///< Reused for each immediate draw.
+
+  const Texture* GetWhiteTexture( RenderSystem& renderer ) const;
 
 public:
   OverlayRenderer( RenderSystemPtr renderDevice, SpriteBatch* batcher );
