@@ -123,7 +123,7 @@ void WidgetRenderer::BeginClipping( const Widget& widget )
   //     m_renderDevice->BeginScissorClipping( widget.GetClientUpperLeft(), widget.GetClientLowerRight() );
   //     break;
   //   case ClipToWindow:
-  m_renderDevice->BeginScissorClipping( widget.GetUpperLeft(), widget.GetLowerRight() );
+  BeginScissorClipping( widget.GetUpperLeft(), widget.GetLowerRight() );
   //    break;
   //}
 }
@@ -137,7 +137,7 @@ void WidgetRenderer::EndClipping( const Widget& /*widget*/ )
   //   case ClipToClient:
   //   case ClipToWindow:
   //   case ClipToClientAndWindowSeparately:
-  m_renderDevice->EndScissorClipping();
+  EndScissorClipping();
   //    break;
   //}
 }
@@ -213,10 +213,20 @@ void WidgetRenderer::RenderWidget( const Widget& widget )
     //
     // Render any child widgets.
     //
+    // The rows of a list box must not spill out of it.
+    const bool clipChildren = widget.GetWidgetType() == LISTBOX;
+    if ( clipChildren )
+    {
+      BeginClipping( widget );
+    }
     const std::list<Widget*>& children = widget.GetChildren();
     for ( std::list<Widget*>::const_iterator it = children.begin(), end = children.end(); it != end; ++it )
     {
       RenderWidget( *( *it ) );
+    }
+    if ( clipChildren )
+    {
+      EndClipping( widget );
     }
   }
 }

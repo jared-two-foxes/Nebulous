@@ -3,6 +3,7 @@
 
 #include <Nebulae/Common/Window/Window.h>
 #include <Includes/GLContext.h>
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -501,6 +502,53 @@ bool RenderSystem_OGL::ReflectProgramShaders( HardwareShader* vs, HardwareShader
   }
 
   return false;
+}
+
+void RenderSystem_OGL::BeginScissorClipping( Point ul, Point lr )
+{
+  if ( m_clipRects.empty() )
+  {
+    glEnable( GL_SCISSOR_TEST );
+  }
+  else
+  {
+    const auto& [outerUpperLeft, outerLowerRight] = m_clipRects.back();
+    ul = Point( std::max( ul.x, outerUpperLeft.x ), std::max( ul.y, outerUpperLeft.y ) );
+    lr = Point( std::min( lr.x, outerLowerRight.x ), std::min( lr.y, outerLowerRight.y ) );
+  }
+
+  // Rectangles that do not meet leave nothing to draw in.
+  lr = Point( std::max( lr.x, ul.x ), std::max( lr.y, ul.y ) );
+
+  m_clipRects.emplace_back( ul, lr );
+  ApplyScissor();
+}
+
+void RenderSystem_OGL::EndScissorClipping()
+{
+  NE_ASSERT( !m_clipRects.empty(), "EndScissorClipping without a matching BeginScissorClipping" );
+  if ( m_clipRects.empty() )
+  {
+    return;
+  }
+
+  m_clipRects.pop_back();
+  if ( m_clipRects.empty() )
+  {
+    glDisable( GL_SCISSOR_TEST );
+  }
+  else
+  {
+    ApplyScissor();
+  }
+}
+
+void RenderSystem_OGL::ApplyScissor() const
+{
+  const auto& [ul, lr] = m_clipRects.back();
+
+  // OpenGL measures window pixels from the bottom left.
+  glScissor( ul.x, m_window->GetHeight() - lr.y, lr.x - ul.x, lr.y - ul.y );
 }
 
 void RenderSystem_OGL::ExecuteStream( const RenderStream& stream )
