@@ -82,6 +82,32 @@ nebulous_gles_2_0.dll
 nebulous_vulcan.dll
 ```
 
+## Beta rendering architecture
+
+**RenderStream is the principal rendering path for Beta.** Beta code records packets into a `RenderStream` and hands
+it to `RenderSystem::ExecuteStream()`. It does not draw, or bind shaders, uniforms or geometry, one call at a time.
+
+| Area | Path |
+|---|---|
+| World space | `SceneGraph::Render()` collects `DrawItem`s from scene nodes and draw item sources (sprites, particles), `StreamCompiler` turns them into a stream, and the stream is executed. |
+| Screen space | `OverlayRenderer` writes a stream per quad with `WriteScreenDraw()`; `SpriteBatch` streams queued quads in runs. `WidgetRenderer` and `FontRenderer` draw through these two. |
+| Lines | `DebugUtil` and `PrimitiveBatch`/`Effect` collect vertices and submit them with `WriteScreenDraw()`. |
+
+Creating resources (buffers, textures, shaders, input layouts), filling buffers and reflecting uniforms are not
+rendering commands, and are called directly.
+
+These direct calls are allowed. `tests/Beta/beta_test_renderboundary.cpp` holds the same list and fails when a call is
+added or removed, so change both together and give the reason.
+
+| File | Calls | Reason |
+|---|---|---|
+| `Application/Application.cpp` | `Clear` | Clears the frame before any state draws. |
+| `Overlay/ScreenDraw.cpp` | `SetShaders` | Links a program so that it can be reflected. Nothing is drawn. |
+| `Particle/ParticleGroup.cpp` | `SetShaders` | The same, when a particle group is loaded. |
+| `Gui/WidgetRenderer.cpp` | `SetBlendingState`, `SetDepthTest` (2 each) | Sets the state around the whole GUI pass and restores it. |
+| `PrimitiveBatch/PrimitiveBatch.h` | `SetDepthTest` (2) | Draws lines on top of the scene and restores the test. |
+| `Overlay/OverlayRenderer.cpp` | `BeginScissorClipping`, `EndScissorClipping` | Scissoring has no stream packet; the batch is flushed around it. |
+
 ## Tests
 
 - Google Test, linked as **shared library** (GTEST_LINKED_AS_SHARED_LIBRARY defined).

@@ -66,8 +66,7 @@ void WidgetRenderer::SetFocusWindow( Widget* focusWidget ) { m_focusWidget = foc
 
 void WidgetRenderer::Render( const std::list<Widget*>& widgets )
 ///
-/// Iterates all of the widgets contained in the system and renders them using the current
-/// RenderDevice object.
+/// Renders the widgets with the overlay renderer and sprite batch, which submit RenderStreams.
 ///
 /// @param system
 ///   The ui system to render.
@@ -372,13 +371,7 @@ void WidgetRenderer::RenderEditControl( const EditControl& control, int32 depth 
 
     if ( m_focusWidget == &control )
     {
-      // int32 caret_x = control.ScreenPosOfChar( m_cursor_pos.second );
-      // glDisable(GL_TEXTURE_2D);
-      // glBegin(GL_LINES);
-      // glVertex(caret_x, client_ul.y);
-      // glVertex(caret_x, client_lr.y);
-      // glEnd();
-      // glEnable(GL_TEXTURE_2D);
+      // No caret is drawn yet: see BOT-204.
     }
   }
 
