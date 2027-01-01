@@ -15,10 +15,7 @@ exports_files(["Alpha.cpp"])
 
 cc_library(
     name = "alpha",
-    srcs = glob(
-        ["**/*.cpp"],
-        exclude = ["**/UnitTests/**"],
-    ),
+    srcs = glob(["**/*.cpp"]),
     hdrs = glob(["**/*.h"]),
     includes = ["../.."],
     copts = select({
@@ -29,7 +26,7 @@ cc_library(
         "//conditions:default": [],
     }),
     defines = [
-        "PREMAKE5=0","NEBULAE_INCLUDES_PNG",
+        "NEBULAE_INCLUDES_PNG",
     ],
     deps = [
         "//Source/Nebulae/Common:common",

@@ -17,10 +17,7 @@ filegroup(
 
 cc_library(
     name = "beta",
-    srcs = glob(
-        ["**/*.cpp"],
-        exclude = ["**/UnitTests/**"],
-    ),
+    srcs = glob(["**/*.cpp"]),
     hdrs = glob(["**/*.h"]),
     includes = ["../.."],
     copts = select({
@@ -30,9 +27,6 @@ cc_library(
         ],
         "//conditions:default": [],
     }),
-    defines = [
-        "PREMAKE5=0",
-    ],
     deps = [
         "//Source/Nebulae/Common:common",
         "//Source/Nebulae/Alpha:alpha",

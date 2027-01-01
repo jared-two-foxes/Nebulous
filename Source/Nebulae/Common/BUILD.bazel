@@ -39,9 +39,6 @@ cc_library(
         "//conditions:default": [],
     }),
 
-    defines = [
-        "PREMAKE5=0",
-    ],
 
     linkopts = select({
         "@platforms//os:windows": ["user32.lib"],

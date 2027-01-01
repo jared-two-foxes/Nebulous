@@ -30,7 +30,6 @@ public:
 private:
   std::vector<SceneNode*> m_Nodes; ///< List of the nodes in the graph.
   SceneNode* m_RootSceneNode;      ///< The first node, node-0 if you will.
-  Camera* m_pCameraInProgress;     ///< Camera in progress
   RenderSystemPtr m_pRenderSystem; ///< Destination RenderSystem
   std::vector<std::pair<std::size_t, DrawItemSource>> m_drawItemSources; ///< Extra per-frame DrawItem producers.
   std::size_t m_nextDrawItemSourceId; ///< Identifier handed out to the next registered source.
@@ -59,9 +58,6 @@ public:
   SceneNode* CreateSceneNode();
   SceneNode* CreateSceneNode( const std::string& name );
   void RemoveSceneNode( SceneNode* node );
-
-private:
-
 }; // SceneGraph
 
 } // namespace Nebulae
