@@ -5,6 +5,7 @@
 
 #include <Nebulae/Alpha/RenderStream/RenderStream.h>
 
+#include <array>
 #include <vector>
 
 namespace Nebulae
@@ -90,6 +91,10 @@ private:
   /// Returns the run that a quad covering lower to upper can join without changing what is drawn on top of what.
   Run& FindRun( const Texture* texture, const Point& lower, const Point& upper );
 
+  /// Queues a quad whose corners are lower left, lower right, upper left, upper right, from the bottom left.
+  void AddVertices( const std::array<Point, 4>& corners, const Colour& colour, const Texture* texture,
+                    const Vector2& minCoord, const Vector2& maxCoord, Real depth );
+
 private:
   RenderSystemPtr m_renderDevice;
   std::unique_ptr<Material> m_material;
@@ -107,6 +112,9 @@ public:
   void AddQuad( GlyphState* state, std::size_t count );
   void AddQuad( const Nebulae::Point& upperLeft, const Nebulae::Point& lowerRight, const Colour& colour = CLR_WHITE,
                 const SubTexture* texture = nullptr, Real depth = 0.0f, Real rotation = 0.0f );
+  /// A quad with any four corners, in window pixels: upper left, upper right, lower left, lower right.
+  void AddQuad( const std::array<Point, 4>& corners, const Colour& colour, const Texture* texture,
+                const Vector2& minCoord, const Vector2& maxCoord );
 
   void Flush();
   void Draw();

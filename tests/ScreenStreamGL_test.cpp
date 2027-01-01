@@ -11,6 +11,10 @@
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
+#include <Nebulae/Beta/Gui/Control/ButtonControl.h>
+#include <Nebulae/Beta/Gui/GuiManager.h>
+#include <Nebulae/Beta/Gui/WidgetFactory.h>
+#include <Nebulae/Beta/Gui/WidgetRenderer.h>
 #include <Nebulae/Beta/Material/Pass.h>
 #include <Nebulae/Beta/Overlay/OverlayRenderer.h>
 #include <Nebulae/Beta/RenderQueue/StreamCompiler.h>
@@ -168,6 +172,53 @@ TEST_F( ScreenStreamGL, RaisedBevelIsLightAboveAndDarkBelow )
     EXPECT_LT( pixel[1], 60 ) << "at " << x << "," << y;
     EXPECT_EQ( 0, pixel[2] ) << "at " << x << "," << y;
   }
+}
+
+TEST_F( ScreenStreamGL, WidgetRendererFillsPlainButtonsAndStacksThemInOrder )
+{
+  SpriteBatch batcher( m_renderer );
+  ASSERT_TRUE( batcher.Init() );
+  Texture* white = m_renderer->CreateTexture( "white.png" );
+  ASSERT_TRUE( white );
+  SubTexture whiteSprite( white, 0.5f, 0.5f, 0.5f, 0.5f );
+
+  GuiManager gui( m_platform->GetFileSystem(), m_renderer );
+  WidgetRenderer widgets( m_platform->GetFileSystem(), &batcher, m_renderer );
+  const WidgetFactory factory;
+  const auto button = [&]( int x, int y, int w, int h, Colour colour )
+  {
+    return std::unique_ptr<ButtonControl>(
+      factory.CreateButton( x, y, w, h, "", std::shared_ptr<Font>(), colour ) );
+  };
+  const auto behind = button( 100, 100, 200, 100, Colour( 100, 0, 0, 255 ) );
+  const auto textured = button( 200, 150, 200, 100, Colour( 200, 200, 0, 255 ) );
+  textured->SetUnpressedGraphic( whiteSprite );
+  const auto front = button( 250, 120, 100, 100, Colour( 0, 100, 0, 255 ) );
+  // Each widget registered is in front of the ones before it.
+  gui.Register( behind.get() );
+  gui.Register( textured.get() );
+  gui.Register( front.get() );
+
+  m_renderer->Clear();
+  widgets.Render( gui.GetRegisteredWidgets() );
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  // A plain button is a fill with a one pixel bevel: light above and to the left, dark below.
+  ExpectColour( Rgb{ 100, 0, 0 }, 130, 130 );
+  ExpectColour( Rgb{ 200, 0, 0 }, 150, 100 );
+  ExpectColour( Rgb{ 200, 0, 0 }, 100, 150 );
+  ExpectColour( Rgb{ 50, 0, 0 }, 150, 199 );
+
+  // The textured button covers the fill and the bevel of the button behind it.
+  ExpectColour( Rgb{ 200, 200, 0 }, 220, 170 );
+  ExpectColour( Rgb{ 200, 200, 0 }, 220, 199 );
+
+  // The front button covers the textured one, bevel included.
+  ExpectColour( Rgb{ 0, 100, 0 }, 300, 170 );
+  ExpectColour( Rgb{ 0, 200, 0 }, 300, 120 );
+  ExpectColour( Rgb{ 0, 200, 0 }, 250, 200 );
+  ExpectColour( Rgb{ 0, 50, 0 }, 300, 219 );
 }
 
 TEST_F( ScreenStreamGL, CompiledSceneStreamKeepsTheClearColour )

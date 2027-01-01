@@ -17,6 +17,12 @@
 
 using namespace Nebulae;
 
+namespace
+{
+/// Untextured quads sample the centre of white.png: the image around it need not be white.
+const Vector2 WhiteTexel( 0.5f, 0.5f );
+} // namespace
+
 
 const float g_fRectVertices[] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
 
@@ -119,7 +125,19 @@ void OverlayRenderer::DrawQuad( RenderSystemPtr renderer, const Nebulae::Point& 
 {
   if ( m_batcher )
   {
-    m_batcher->AddQuad( upperLeft, lowerRight, colour, subtexture, depth, rotation );
+    if ( subtexture )
+    {
+      m_batcher->AddQuad( upperLeft, lowerRight, colour, subtexture, depth, rotation );
+    }
+    else if ( renderer )
+    {
+      if ( const Texture* white = GetWhiteTexture( *renderer ) )
+      {
+        m_batcher->AddQuad( { upperLeft, Point( lowerRight.x, upperLeft.y ), Point( upperLeft.x, lowerRight.y ),
+                              lowerRight },
+                            colour, white, WhiteTexel, WhiteTexel );
+      }
+    }
   }
   else
   {
@@ -148,9 +166,14 @@ void OverlayRenderer::DrawQuad( RenderSystemPtr renderer, const Nebulae::Point& 
                                   colour.a * colourModifier );
     Vector4 texCoord{ 0.0f, 0.0f, 1.0f, 1.0f };
 
-    const Texture* texture = GetWhiteTexture( *renderer );
+    const Texture* texture = nullptr;
 
-    if ( subtexture )
+    if ( !subtexture )
+    {
+      texture = GetWhiteTexture( *renderer );
+      texCoord = Vector4( WhiteTexel.x, WhiteTexel.y, WhiteTexel.x, WhiteTexel.y );
+    }
+    else
     {
       texture = subtexture->GetTexture();
 
@@ -191,6 +214,18 @@ void OverlayRenderer::DrawComplexQuad( RenderSystemPtr renderer, const Nebulae::
     return;
   }
 
+  // With a batcher the quad joins the batch, so that it stacks with the other quads in call order.
+  if ( m_batcher )
+  {
+    const Texture* texture = subtexture ? subtexture->GetTexture() : GetWhiteTexture( *renderer );
+    if ( texture )
+    {
+      m_batcher->AddQuad( { ul, ur, ll, lr }, colour, texture, subtexture ? subtexture->GetMinCoord() : WhiteTexel,
+                          subtexture ? subtexture->GetMaxCoord() : WhiteTexel );
+    }
+    return;
+  }
+
   const RenderSystem::WindowPtr window = renderer->GetWindow();
   const int32 windowHeight = window->GetHeight();
 
@@ -220,9 +255,14 @@ void OverlayRenderer::DrawComplexQuad( RenderSystemPtr renderer, const Nebulae::
   Vector4 texCoords( 0, 0, 1.0f, 1.0f );
 
 
-  const Texture* pTexture = GetWhiteTexture( *renderer );
+  const Texture* pTexture = nullptr;
 
-  if ( subtexture )
+  if ( !subtexture )
+  {
+    pTexture = GetWhiteTexture( *renderer );
+    texCoords = Vector4( WhiteTexel.x, WhiteTexel.y, WhiteTexel.x, WhiteTexel.y );
+  }
+  else
   {
     pTexture = subtexture->GetTexture();
 
