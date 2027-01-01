@@ -15,6 +15,7 @@
 
 #include <regex>
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <numeric>
@@ -37,6 +38,49 @@ void SetJustification( bool& last_line_of_curr_just, Font::LineData& line_data, 
   {
     line_data.justification = prev_just;
   }
+}
+
+bool IsBreakingSpace( boost::uint32_t c ) { return c == ' ' || c == '\t'; }
+
+/** Gives the spaces at the end of a line no width, so they do not count towards its width or alignment. */
+void CollapseTrailingSpaces( std::vector<Font::LineData::CharData>& chars )
+{
+  std::size_t first_space = chars.size();
+  while ( first_space > 0 && IsBreakingSpace( chars[first_space - 1].code_point ) )
+  {
+    --first_space;
+  }
+  const int width = first_space == 0 ? 0 : chars[first_space - 1].extent;
+  for ( std::size_t i = first_space; i < chars.size(); ++i )
+  {
+    chars[i].extent = width;
+  }
+}
+
+/** Moves the characters from \a word_start to the end of the last line onto a new line below it.  Does nothing when
+    only spaces come before the word, because a word wider than the box stays whole.  Returns the width removed. */
+int WrapLastWord( std::vector<Font::LineData>& line_data, std::size_t word_start )
+{
+  std::vector<Font::LineData::CharData>& chars = line_data.back().char_data;
+  const auto word = chars.begin() + static_cast<std::ptrdiff_t>( word_start );
+  if ( std::all_of( chars.begin(), word,
+                    []( const Font::LineData::CharData& c ) { return IsBreakingSpace( c.code_point ); } ) )
+  {
+    return 0;
+  }
+
+  const int offset = chars[word_start - 1].extent;
+  Font::LineData next;
+  next.justification = line_data.back().justification;
+  next.char_data.assign( word, chars.end() );
+  for ( Font::LineData::CharData& c : next.char_data )
+  {
+    c.extent -= offset;
+  }
+  chars.erase( word, chars.end() );
+  CollapseTrailingSpaces( chars );
+  line_data.push_back( std::move( next ) );
+  return offset;
 }
 
 } // namespace
@@ -455,7 +499,7 @@ Nebulae::Point Font::TextExtent( const std::string& text, const std::vector<Line
 }
 
 Nebulae::Point Font::DetermineLinesImpl( const std::string& text, Flags<TextFormat>& format,
-                                         [[maybe_unused]] int box_width, std::vector<LineData>& line_data,
+                                         int box_width, std::vector<LineData>& line_data,
                                          std::vector<std::shared_ptr<TextElement>>* text_elements_ptr ) const
 {
   std::vector<std::shared_ptr<TextElement>> local_text_elements;
@@ -514,6 +558,8 @@ Nebulae::Point Font::DetermineLinesImpl( const std::string& text, Flags<TextForm
   line_data.push_back( LineData() );
   line_data.back().justification = orig_just;
 
+  const bool wrap_words = ( format & FORMAT_WORDBREAK ) && box_width > 0;
+
   int x = 0;
   StrSize original_string_offset( 0 ); // the position within the original string of the current TextElement
   CPSize code_point_offset( 0 );       // the index of the first code point of the current TextElement
@@ -526,6 +572,7 @@ Nebulae::Point Font::DetermineLinesImpl( const std::string& text, Flags<TextForm
     std::string::const_iterator it = elem->text.begin();
     std::string::const_iterator end_it = elem->text.end();
     std::size_t idx = 0;
+    std::size_t word_start = 0; // index in the current line of the word being read
 
     while ( it != end_it )
     {
@@ -550,6 +597,30 @@ Nebulae::Point Font::DetermineLinesImpl( const std::string& text, Flags<TextForm
 
       ++idx;
       ++code_point_offset;
+
+      if ( !wrap_words || IsBreakingSpace( c ) )
+      {
+        continue;
+      }
+      const std::vector<LineData::CharData>& chars = line_data.back().char_data;
+      const std::size_t last = chars.size() - 1;
+      if ( last == 0 || IsBreakingSpace( chars[last - 1].code_point ) )
+      {
+        word_start = last;
+      }
+      if ( x > box_width )
+      {
+        if ( const int removed = WrapLastWord( line_data, word_start ) )
+        {
+          x -= removed;
+          word_start = 0;
+        }
+      }
+    }
+
+    if ( wrap_words && x > box_width )
+    {
+      CollapseTrailingSpaces( line_data.back().char_data );
     }
 
     original_string_offset += elem->StringSize();
