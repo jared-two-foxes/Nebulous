@@ -220,6 +220,6 @@ void GuiSampleState::Render() const
 {
   if ( m_renderer != NULL )
   {
-    m_renderer->Render( m_pGuiManager->GetRegisteredWidgets() );
+    m_renderer->Render( m_pGuiManager->GetRegisteredWidgets(), m_pGuiManager->GetFocusWidget() );
   }
 }

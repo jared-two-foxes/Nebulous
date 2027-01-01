@@ -16,6 +16,7 @@
 #include <Nebulae/Beta/PrimitiveBatch/PrimitiveBatch.h>
 #include <Nebulae/Beta/Font/Font.h>
 #include <Nebulae/Beta/Gui/Control/ButtonControl.h>
+#include <Nebulae/Beta/Gui/Control/EditControl.h>
 #include <Nebulae/Beta/Gui/Control/ListBox.h>
 #include <Nebulae/Beta/Gui/Control/TextControl.h>
 #include <Nebulae/Beta/Gui/GuiManager.h>
@@ -206,7 +207,7 @@ TEST_F( ScreenStreamGL, WidgetRendererFillsPlainButtonsAndStacksThemInOrder )
   gui.Register( front.get() );
 
   m_renderer->Clear();
-  widgets.Render( gui.GetRegisteredWidgets() );
+  widgets.Render( gui.GetRegisteredWidgets(), gui.GetFocusWidget() );
   glFinish();
   ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
 
@@ -287,7 +288,7 @@ TEST_F( ScreenStreamGL, WidgetRendererClipsALabelWithoutChangingTheStacking )
   gui.Register( front.get() );
 
   m_renderer->Clear();
-  widgets.Render( gui.GetRegisteredWidgets() );
+  widgets.Render( gui.GetRegisteredWidgets(), gui.GetFocusWidget() );
   glFinish();
   ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
 
@@ -331,13 +332,85 @@ TEST_F( ScreenStreamGL, WidgetRendererClipsTheChildrenOfAListBox )
   gui.Register( list.get() );
 
   m_renderer->Clear();
-  widgets.Render( gui.GetRegisteredWidgets() );
+  widgets.Render( gui.GetRegisteredWidgets(), gui.GetFocusWidget() );
   glFinish();
   ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
 
   ExpectColour( Rgb{ 0, 100, 0 }, 450, 330 );
   ExpectColour( Blue, 500, 330 );
   ExpectColour( Blue, 450, 360 );
+}
+
+TEST_F( ScreenStreamGL, WidgetRendererDrawsTheCaretOfTheFocusedEditControlAtItsCursor )
+{
+  SpriteBatch batcher( m_renderer );
+  ASSERT_TRUE( batcher.Init() );
+  GuiManager gui( m_platform->GetFileSystem(), m_renderer );
+  WidgetRenderer widgets( m_platform->GetFileSystem(), &batcher, m_renderer );
+  ASSERT_TRUE( widgets.Init() );
+  const std::shared_ptr<Font> font = gui.GetFont( "fonts/consola.ttf", 24 );
+  ASSERT_TRUE( font );
+
+  const WidgetFactory factory;
+  // Spaces have width but no ink, so only the caret can be white.
+  const std::unique_ptr<EditControl> edit(
+    factory.CreateEditControl( 100, 100, 200, "    ", font, Colour( 100, 0, 0, 255 ), CLR_WHITE ) );
+  gui.Register( edit.get() );
+
+  const int left = 100 + EditControl::PIXEL_MARGIN;
+  const int row = 100 + edit->GetSize().y / 2;
+  const auto draw = [&]()
+  {
+    m_renderer->Clear();
+    widgets.Render( gui.GetRegisteredWidgets(), gui.GetFocusWidget() );
+    glFinish();
+  };
+  const Rgb white{ 255, 255, 255 };
+  const Rgb interior{ 100, 0, 0 };
+
+  draw();
+  ExpectColour( interior, left, row );
+
+  gui.SetFocusWidget( edit.get() );
+  draw();
+  ExpectColour( white, left, row );
+  ExpectColour( interior, left + 1, row );
+
+  edit->SelectRange( CPSize( 2 ), CPSize( 2 ) );
+  const int afterTwo = left + edit->GetLineData()[0].char_data[1].extent;
+  ASSERT_GT( afterTwo, left );
+  draw();
+  ExpectColour( white, afterTwo, row );
+  ExpectColour( interior, left, row );
+
+  // With a selection the caret stays at its moving end, here the left one.
+  edit->SelectRange( CPSize( 4 ), CPSize( 2 ) );
+  draw();
+  ExpectColour( white, afterTwo, row );
+
+  gui.SetFocusWidget( nullptr );
+  edit->SelectRange( CPSize( 2 ), CPSize( 2 ) );
+  draw();
+  ExpectColour( interior, afterTwo, row );
+
+  // The text starts where the caret does, inside the margin.
+  edit->SetText( "MMMM" );
+  draw();
+  const auto textPixels = [&]( int from, int to )
+  {
+    int count = 0;
+    for ( int x = from; x < to; ++x )
+    {
+      for ( int y = 102; y < 134; ++y )
+      {
+        count += ReadColour( x, y )[1] > 60 ? 1 : 0;
+      }
+    }
+    return count;
+  };
+  EXPECT_EQ( 0, textPixels( 102, left ) );
+  EXPECT_GT( textPixels( left, left + 30 ), 0 );
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
 }
 
 TEST_F( ScreenStreamGL, CentredAndBottomAlignedTextStaysInItsBox )
@@ -359,7 +432,7 @@ TEST_F( ScreenStreamGL, CentredAndBottomAlignedTextStaysInItsBox )
   gui.Register( centred.get() );
 
   m_renderer->Clear();
-  widgets.Render( gui.GetRegisteredWidgets() );
+  widgets.Render( gui.GetRegisteredWidgets(), gui.GetFocusWidget() );
   glFinish();
   ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
 

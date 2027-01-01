@@ -377,7 +377,7 @@ TEST_F( ScreenStreamFixture, WidgetRendererDrawsTheFrontWidgetLast )
   gui.Register( first.get() );
   gui.Register( second.get() );
 
-  renderer.Render( gui.GetRegisteredWidgets() );
+  renderer.Render( gui.GetRegisteredWidgets(), gui.GetFocusWidget() );
 
   ASSERT_EQ( 2u, m_submissions.size() );
   EXPECT_EQ( behind, m_submissions[0].textures.at( 0 ) );
