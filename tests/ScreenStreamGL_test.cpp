@@ -11,6 +11,9 @@
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
+#include <Nebulae/Beta/Camera/Camera.h>
+#include <Nebulae/Beta/Debug/DebugUtil.h>
+#include <Nebulae/Beta/PrimitiveBatch/PrimitiveBatch.h>
 #include <Nebulae/Beta/Font/Font.h>
 #include <Nebulae/Beta/Gui/Control/ButtonControl.h>
 #include <Nebulae/Beta/Gui/Control/ListBox.h>
@@ -386,6 +389,97 @@ TEST_F( ScreenStreamGL, CentredAndBottomAlignedTextStaysInItsBox )
 
   const auto inMiddle = textRows( 300, 400 );
   EXPECT_NEAR( 150, ( inMiddle.first + inMiddle.second ) / 2, 5 );
+}
+
+/// A camera that shows 800 by 600 world units around the origin, one to a pixel.
+std::shared_ptr<Camera> MakePixelCamera()
+{
+  auto camera = std::make_shared<Camera>();
+  camera->LookAt( Vector4( 0.0f, 0.0f, 500.0f ), Vector4( 0.0f, 0.0f, 0.0f ), Vector4( 0.0f, 1.0f, 0.0f ) );
+  camera->SetOrtho( 800.0f, 600.0f, 0.1f, 1000.0f );
+  return camera;
+}
+
+TEST_F( ScreenStreamGL, DebugUtilDrawsItsLinesThroughTheCamera )
+{
+  DebugUtil debug( m_renderer );
+  debug.Init();
+  const auto camera = MakePixelCamera();
+  debug.AddLine( Vector4( -100, 0.5f, 0, 1 ), Vector4( 100, 0.5f, 0, 1 ), Vector4( 1, 0, 0, 1 ) );
+  debug.AddLine( Vector4( -100, 50.5f, 0, 1 ), Vector4( 100, 50.5f, 0, 1 ), Vector4( 0, 1, 0, 1 ) );
+
+  m_renderer->Clear();
+  debug.Draw( camera );
+  glFinish();
+
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+  ExpectColour( Red, 400, 299 );
+  ExpectColour( Green, 400, 249 );
+  ExpectColour( Blue, 400, 274 );
+  ExpectColour( Blue, 550, 299 );
+
+  debug.Reset();
+  m_renderer->Clear();
+  debug.Draw( camera );
+  glFinish();
+  ExpectColour( Blue, 400, 299 );
+}
+
+TEST_F( ScreenStreamGL, DebugUtilHoldsAllOfItsLines )
+{
+  DebugUtil debug( m_renderer );
+  debug.Init();
+  for ( int i = 0; i < 127; ++i )
+  {
+    debug.AddLine( Vector4( -100, -100.5f, 0, 1 ), Vector4( 100, -100.5f, 0, 1 ), Vector4( 0, 1, 0, 1 ) );
+  }
+  debug.AddLine( Vector4( -100, 0.5f, 0, 1 ), Vector4( 100, 0.5f, 0, 1 ), Vector4( 1, 0, 0, 1 ) );
+
+  m_renderer->Clear();
+  debug.Draw( MakePixelCamera() );
+  glFinish();
+
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+  ExpectColour( Red, 400, 299 );
+  ExpectColour( Green, 400, 400 );
+}
+
+TEST_F( ScreenStreamGL, PrimitiveBatchDrawsEveryLineAcrossFlushes )
+{
+  struct Vertex
+  {
+    float position[4];
+    float colour[4];
+  };
+
+  Effect effect;
+  effect.Init( m_renderer );
+  const auto camera = MakePixelCamera();
+  Matrix4 world;
+  world.SetIdentity();
+  effect.SetMatrices( world, camera->GetViewMatrix(), camera->GetProjectionMatrix() );
+
+  // Room for two lines, so the third forces a flush part way through.
+  PrimitiveBatch<Vertex> batch( m_renderer, 0, 4 );
+  const auto line = [&]( float y, float red, float green )
+  {
+    batch.DrawLine( Vertex{ { -100, y, 0, 1 }, { red, green, 0, 1 } },
+                    Vertex{ { 100, y, 0, 1 }, { red, green, 0, 1 } } );
+  };
+
+  m_renderer->Clear();
+  batch.Begin( &effect );
+  line( 0.5f, 1, 0 );
+  line( 50.5f, 0, 1 );
+  line( 100.5f, 1, 0 );
+  batch.End();
+  glFinish();
+
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+  ExpectColour( Red, 400, 299 );
+  ExpectColour( Green, 400, 249 );
+  ExpectColour( Red, 400, 199 );
+  ExpectColour( Blue, 400, 274 );
 }
 
 TEST_F( ScreenStreamGL, CompiledSceneStreamKeepsTheClearColour )

@@ -39,7 +39,7 @@ Matrix4 MakeScreenProjection( int width, int height )
 
 void WriteScreenDraw( RenderStream& stream, const Pass& pass, const UniformBinder& uniforms,
                       HardwareBuffer* vertexBuffer, InputLayout* inputLayout, std::size_t stride,
-                      std::size_t vertexCount )
+                      std::size_t vertexCount, OperationType topology )
 {
   PacketSetProgram program{};
   program.header.type = PT_SetProgram;
@@ -84,7 +84,7 @@ void WriteScreenDraw( RenderStream& stream, const Pass& pass, const UniformBinde
     geometry.vertexBuffer = vertexBuffer;
     geometry.inputLayout = inputLayout;
     geometry.stride = stride;
-    geometry.topology = OT_TRIANGLES;
+    geometry.topology = topology;
     stream.Write( geometry );
   }
 
