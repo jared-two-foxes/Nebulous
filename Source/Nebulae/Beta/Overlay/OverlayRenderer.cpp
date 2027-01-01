@@ -332,6 +332,26 @@ void OverlayRenderer::Rectangle( RenderSystemPtr renderer, Nebulae::Point ul, Ne
   DrawQuad( renderer, inner_ul, inner_lr, colour );
 }
 
+void OverlayRenderer::BeginScissorClipping( Point ul, Point lr )
+{
+  // Batched quads are drawn later, so the ones queued so far must be drawn before the clip rectangle takes effect.
+  if ( m_batcher )
+  {
+    m_batcher->Draw();
+  }
+  m_renderDevice->BeginScissorClipping( ul, lr );
+}
+
+void OverlayRenderer::EndScissorClipping()
+{
+  // Likewise, the clipped quads must be drawn while the clip rectangle is still in place.
+  if ( m_batcher )
+  {
+    m_batcher->Draw();
+  }
+  m_renderDevice->EndScissorClipping();
+}
+
 void OverlayRenderer::FlatRectangle( Point ul, Point lr, Colour color, Colour borderColor, uint32 borderThick ) const
 {
   Rectangle( m_renderDevice, ul, lr, color, borderColor, borderColor, borderThick, true, true, true, true );

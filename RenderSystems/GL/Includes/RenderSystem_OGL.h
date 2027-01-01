@@ -29,6 +29,9 @@ private:
   HardwareShader* m_vertexShader;
   HardwareShader* m_fragmentShader;
 
+  /// Upper left and lower right of each nested clip rectangle, in window pixels from the top left.
+  std::vector<std::pair<Point, Point>> m_clipRects;
+
 public:
   RenderSystem_OGL( FileSystemPtr fileSystem, WindowPtr window );
   virtual ~RenderSystem_OGL();
@@ -43,6 +46,9 @@ public:
   virtual void SetBlendingState( bool enable ) override;
   virtual void SetDepthTest( bool enable ) override;
   virtual void SetDepthWrite( bool enable ) override;
+  /// Limits drawing to the rectangle from ul up to, but not including, lr, within any enclosing clip rectangle.
+  virtual void BeginScissorClipping( Point ul, Point lr ) override;
+  virtual void EndScissorClipping() override;
 
   // pipeline functions
   virtual void SetVertexBuffers( int iSlot, HardwareBuffer* pBuffers, size_t iStride, size_t iOffset ) override;
@@ -64,6 +70,8 @@ public:
   virtual void ExecuteStream( const RenderStream& stream ) override;
 
 private:
+  void ApplyScissor() const; ///< Gives OpenGL the innermost clip rectangle.
+
   virtual HardwareBufferImpl* CreateBufferImpl( const Flags<HardwareBufferUsage>& usage, size_t sizeInBytes,
                                                 HardwareBufferBinding bindFlags, void* sysMem ) override;
   virtual HardwareShaderImpl* CreateShaderImpl( const std::string& strFileName, HardwareShaderType eType ) override;

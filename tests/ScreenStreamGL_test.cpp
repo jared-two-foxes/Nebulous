@@ -11,7 +11,10 @@
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
+#include <Nebulae/Beta/Font/Font.h>
 #include <Nebulae/Beta/Gui/Control/ButtonControl.h>
+#include <Nebulae/Beta/Gui/Control/ListBox.h>
+#include <Nebulae/Beta/Gui/Control/TextControl.h>
 #include <Nebulae/Beta/Gui/GuiManager.h>
 #include <Nebulae/Beta/Gui/WidgetFactory.h>
 #include <Nebulae/Beta/Gui/WidgetRenderer.h>
@@ -219,6 +222,119 @@ TEST_F( ScreenStreamGL, WidgetRendererFillsPlainButtonsAndStacksThemInOrder )
   ExpectColour( Rgb{ 0, 200, 0 }, 300, 120 );
   ExpectColour( Rgb{ 0, 200, 0 }, 250, 200 );
   ExpectColour( Rgb{ 0, 50, 0 }, 300, 219 );
+}
+
+TEST_F( ScreenStreamGL, ScissorClippingNestsAndEnds )
+{
+  OverlayRenderer overlay( m_renderer, nullptr );
+  ASSERT_TRUE( overlay.Init() );
+  const auto fill = [&]( Colour colour )
+  { overlay.FlatRectangle( Point( 0, 0 ), Point( 800, 600 ), colour, CLR_ZERO, 0 ); };
+
+  m_renderer->Clear();
+  m_renderer->BeginScissorClipping( Point( 100, 100 ), Point( 300, 200 ) );
+  fill( Colour( 255, 0, 0, 255 ) );
+  // A nested rectangle is limited to the one around it.
+  m_renderer->BeginScissorClipping( Point( 250, 150 ), Point( 500, 500 ) );
+  fill( Colour( 0, 255, 0, 255 ) );
+  // One that does not meet it leaves nothing to draw in.
+  m_renderer->BeginScissorClipping( Point( 400, 400 ), Point( 500, 500 ) );
+  fill( Colour( 255, 255, 255, 255 ) );
+  m_renderer->EndScissorClipping();
+  m_renderer->EndScissorClipping();
+  glFinish();
+
+  ExpectColour( Red, 100, 100 );
+  ExpectColour( Red, 249, 199 );
+  ExpectColour( Green, 250, 150 );
+  ExpectColour( Green, 299, 199 );
+  ExpectColour( Blue, 99, 100 );
+  ExpectColour( Blue, 300, 150 );
+  ExpectColour( Blue, 250, 200 );
+  ExpectColour( Blue, 450, 450 );
+
+  m_renderer->EndScissorClipping();
+  fill( Colour( 0, 255, 0, 255 ) );
+  glFinish();
+  ExpectColour( Green, 700, 500 );
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+}
+
+TEST_F( ScreenStreamGL, WidgetRendererClipsALabelWithoutChangingTheStacking )
+{
+  SpriteBatch batcher( m_renderer );
+  ASSERT_TRUE( batcher.Init() );
+  GuiManager gui( m_platform->GetFileSystem(), m_renderer );
+  WidgetRenderer widgets( m_platform->GetFileSystem(), &batcher, m_renderer );
+  ASSERT_TRUE( widgets.Init() );
+  const std::shared_ptr<Font> font = gui.GetFont( "fonts/consola.ttf", 24 );
+  ASSERT_TRUE( font );
+
+  const WidgetFactory factory;
+  const std::unique_ptr<ButtonControl> behind(
+    factory.CreateButton( 60, 90, 340, 80, "", std::shared_ptr<Font>(), Colour( 100, 0, 0, 255 ) ) );
+  // Far more text than fits in the label.
+  const std::unique_ptr<TextControl> label( factory.CreateTextControl(
+    100, 100, 100, 40, "MMMMMMMMMMMMMMMMMMMM", font, CLR_WHITE, FORMAT_LEFT | FORMAT_TOP ) );
+  label->ClipText( true );
+  const std::unique_ptr<ButtonControl> front(
+    factory.CreateButton( 140, 95, 30, 60, "", std::shared_ptr<Font>(), Colour( 0, 100, 0, 255 ) ) );
+  gui.Register( behind.get() );
+  gui.Register( label.get() );
+  gui.Register( front.get() );
+
+  m_renderer->Clear();
+  widgets.Render( gui.GetRegisteredWidgets() );
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  // Counts the pixels the white text reaches; nothing else drawn here has green and blue together.
+  const auto textPixels = [&]( int left, int top, int right, int bottom )
+  {
+    int count = 0;
+    for ( int y = top; y < bottom; ++y )
+    {
+      for ( int x = left; x < right; ++x )
+      {
+        const Rgb pixel = ReadColour( x, y );
+        count += pixel[1] > 60 && pixel[2] > 60 ? 1 : 0;
+      }
+    }
+    return count;
+  };
+
+  EXPECT_GT( textPixels( 100, 100, 140, 140 ), 0 );
+  EXPECT_EQ( 0, textPixels( 200, 91, 399, 169 ) ) << "text right of the label";
+  EXPECT_EQ( 0, textPixels( 141, 96, 169, 154 ) ) << "text over the widget in front";
+  // Drawing carries on unclipped after the label.
+  ExpectColour( Rgb{ 0, 100, 0 }, 155, 150 );
+  ExpectColour( Rgb{ 100, 0, 0 }, 300, 130 );
+}
+
+TEST_F( ScreenStreamGL, WidgetRendererClipsTheChildrenOfAListBox )
+{
+  SpriteBatch batcher( m_renderer );
+  ASSERT_TRUE( batcher.Init() );
+  GuiManager gui( m_platform->GetFileSystem(), m_renderer );
+  WidgetRenderer widgets( m_platform->GetFileSystem(), &batcher, m_renderer );
+  ASSERT_TRUE( widgets.Init() );
+
+  const WidgetFactory factory;
+  const Colour dark( 100, 0, 0, 255 );
+  const std::unique_ptr<ListBox> list( factory.CreateListBox( 400, 300, 100, 60, dark, dark ) );
+  // The list box owns its children, and this one is far larger than it.
+  list->AttachChild(
+    factory.CreateButton( 0, 0, 300, 200, "", std::shared_ptr<Font>(), Colour( 0, 100, 0, 255 ) ) );
+  gui.Register( list.get() );
+
+  m_renderer->Clear();
+  widgets.Render( gui.GetRegisteredWidgets() );
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  ExpectColour( Rgb{ 0, 100, 0 }, 450, 330 );
+  ExpectColour( Blue, 500, 330 );
+  ExpectColour( Blue, 450, 360 );
 }
 
 TEST_F( ScreenStreamGL, CompiledSceneStreamKeepsTheClearColour )
