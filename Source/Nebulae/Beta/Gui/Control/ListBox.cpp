@@ -377,30 +377,34 @@ void ListBox::Row::AdjustLayout( bool adjust_for_push_back /* = false*/ )
   if ( m_ignore_adjust_layout )
     return;
 
-  // RemoveLayout();
+  // A cell that has been taken out of the row must stop being its child.
   DetachChildren();
 
-  bool nonempty_cell_found = false;
+  // The cells sit side by side, one to a column, and belong to the row from here on.
+  int column_left = 0;
   for ( std::size_t i = 0; i < m_cells.size(); ++i )
   {
-    if ( m_cells[i] )
+    Control* cell = m_cells[i];
+    if ( cell != nullptr )
     {
-      nonempty_cell_found = true;
-      break;
+      const int spare_width = m_col_widths[i] - cell->GetWidth();
+      const int spare_height = GetHeight() - cell->GetHeight();
+      int x = static_cast<int>( m_margin );
+      if ( m_col_alignments[i] == ALIGN_CENTER )
+        x = spare_width / 2;
+      else if ( m_col_alignments[i] == ALIGN_RIGHT )
+        x = spare_width - static_cast<int>( m_margin );
+      int y = spare_height / 2;
+      if ( m_row_alignment == ALIGN_TOP )
+        y = 0;
+      else if ( m_row_alignment == ALIGN_BOTTOM )
+        y = spare_height;
+
+      AttachChild( cell );
+      cell->MoveTo( Point( column_left + x, y ) );
     }
+    column_left += m_col_widths[i];
   }
-
-  if ( !nonempty_cell_found )
-    return;
-
-  // SetLayout(new Layout(X0, Y0, Width(), Height(), 1, m_cells.size(), m_margin, m_margin));
-  // Layout* layout = GetLayout();
-  // for (std::size_t i = 0; i < m_cells.size(); ++i) {
-  //   layout->SetMinimumColumnWidth(i, m_col_widths[i]);
-  //   if (m_cells[i]) {
-  //     layout->Add(m_cells[i], 0, i, m_row_alignment | m_col_alignments[i]);
-  //   }
-  // }
 }
 
 ////////////////////////////////////////////////

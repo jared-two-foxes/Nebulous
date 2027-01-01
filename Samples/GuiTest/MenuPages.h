@@ -40,6 +40,10 @@ private:
   std::unique_ptr<Control> BuildMainPage( int width, int height );
   std::unique_ptr<Control> BuildSettingsPage( int width, int height );
 
+  void AddNameBox( Control& page ) const;
+  void AddVolumeSlider( Control& page ) const;
+  void AddDifficultyList( Control& page ) const;
+
   void AddTitle( Control& page, const std::string& text ) const;
   TextControl* AddLabel( Control& page, const std::string& name, int y, const std::string& text ) const;
   ButtonControl* AddButton( Control& page, const std::string& name, int y, const std::string& caption ) const;

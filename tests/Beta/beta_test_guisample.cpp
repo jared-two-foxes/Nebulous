@@ -5,6 +5,9 @@
 #include <Nebulae/Alpha/Texture/TextureImpl.h>
 
 #include <Nebulae/Beta/Font/Font.h>
+#include <Nebulae/Beta/Gui/Control/EditControl.h>
+#include <Nebulae/Beta/Gui/Control/ListBox.h>
+#include <Nebulae/Beta/Gui/Control/Slider.h>
 #include <Nebulae/Beta/Gui/Control/TextControl.h>
 #include <Nebulae/Beta/Gui/GuiManager.h>
 
@@ -13,6 +16,9 @@
 
 #include "Samples/GuiTest/MenuPages.h"
 #include "gtest/gtest.h"
+
+#include <chrono>
+#include <thread>
 
 using namespace Nebulae;
 
@@ -51,8 +57,17 @@ protected:
   {
     const Widget* widget = m_gui->Find( name );
     ASSERT_TRUE( widget ) << name;
-    const Point middle( ( widget->GetUpperLeft().x + widget->GetLowerRight().x ) / 2,
-                        ( widget->GetUpperLeft().y + widget->GetLowerRight().y ) / 2 );
+    ClickAt( MiddleOf( *widget ) );
+  }
+
+  static Point MiddleOf( const Widget& widget )
+  {
+    return Point( ( widget.GetUpperLeft().x + widget.GetLowerRight().x ) / 2,
+                  ( widget.GetUpperLeft().y + widget.GetLowerRight().y ) / 2 );
+  }
+
+  void ClickAt( const Point& middle )
+  {
     m_gui->HandleEvents( GuiManager::TOUCHDOWN, VKC_UNKNOWN, 0, Flags<ModKey>(), middle, Point( 0, 0 ) );
     m_gui->HandleEvents( GuiManager::TOUCHUP, VKC_UNKNOWN, 0, Flags<ModKey>(), middle, Point( 0, 0 ) );
   }
@@ -94,4 +109,50 @@ TEST_F( GuiSamplePages, MovesToSettingsAndBack )
   EXPECT_TRUE( Shown( "play" ) );
   EXPECT_FALSE( Shown( "sound" ) );
   EXPECT_EQ( "Press Play", TextOf( "status" ) );
+}
+
+TEST_F( GuiSamplePages, TypingANameGreetsIt )
+{
+  Click( "settings" );
+  EXPECT_EQ( "Hello, Player", TextOf( "greeting" ) );
+
+  Click( "name" );
+  m_gui->HandleEvents( GuiManager::KEYPRESS, VKC_END, 0, Flags<ModKey>(), Point( 0, 0 ), Point( 0, 0 ) );
+  m_gui->HandleEvents( GuiManager::KEYPRESS, VKC_UNKNOWN, '2', Flags<ModKey>(), Point( 0, 0 ), Point( 0, 0 ) );
+
+  EXPECT_EQ( "Player2", static_cast<TextControl*>( Shown( "name" ) )->GetText() );
+  EXPECT_EQ( "Hello, Player2", TextOf( "greeting" ) );
+}
+
+TEST_F( GuiSamplePages, DraggingTheSliderChangesTheVolume )
+{
+  Click( "settings" );
+  const Slider* slider = static_cast<const Slider*>( Shown( "volume" ) );
+  const Point tab = MiddleOf( *slider->GetTab() );
+  const Point end( slider->GetLowerRight().x + 20, tab.y );
+
+  m_gui->HandleEvents( GuiManager::TOUCHDOWN, VKC_UNKNOWN, 0, Flags<ModKey>(), tab, Point( 0, 0 ) );
+  // A press only becomes a drag once it has been held for a moment.
+  std::this_thread::sleep_for( std::chrono::milliseconds( m_gui->GetMinDragTime() + 20 ) );
+  m_gui->HandleEvents( GuiManager::TOUCHDRAG, VKC_UNKNOWN, 0, Flags<ModKey>(), end, Point( 0, 0 ) );
+  m_gui->HandleEvents( GuiManager::TOUCHUP, VKC_UNKNOWN, 0, Flags<ModKey>(), end, Point( 0, 0 ) );
+
+  EXPECT_EQ( "Volume: 100", TextOf( "volume-label" ) );
+}
+
+TEST_F( GuiSamplePages, ClickingARowChoosesIt )
+{
+  Click( "settings" );
+  EXPECT_EQ( "Difficulty: Normal", TextOf( "difficulty-label" ) );
+
+  const ListBox* list = static_cast<const ListBox*>( Shown( "difficulty" ) );
+  ClickAt( MiddleOf( *list->GetRow( 2 ).at( 0 ) ) );
+
+  EXPECT_EQ( "Difficulty: Hard", TextOf( "difficulty-label" ) );
+  ASSERT_EQ( 1u, list->Selections().size() );
+
+  Click( "back" );
+  Click( "settings" );
+  EXPECT_EQ( "Difficulty: Hard", TextOf( "difficulty-label" ) );
+  EXPECT_EQ( 1u, list->Selections().size() );
 }
