@@ -1,63 +1,13 @@
-
-#include "SpriteAtlasUtils.h"
+#include "PixelCollision.h"
 
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
-#include <Nebulae/Beta/Scene/SceneNode.h>
-#include <Nebulae/Beta/Scene/SceneObject.h>
-#include <Nebulae/Beta/SpriteAtlas/SpriteAtlas.h>
+#include <Nebulae/Beta/Scene/SpriteDrawable.h>
 
-using namespace Nebulae;
-
-
-SceneObject* SpriteAtlasUtils::AttachFrameToNode( std::weak_ptr<RenderSystem> renderer, Material* material,
-                                                  SceneNode* pNode, SpriteAtlas* pSpriteAtlas,
-                                                  const std::string& strFrameName, int iFlags )
+namespace Nebulae
 {
-  if ( renderer.expired() || pNode == nullptr || material == nullptr )
-  {
-    return nullptr;
-  }
 
-  SceneObject* pObj = pNode->CreateObject( material );
-  if ( pObj )
-  {
-    SetSpriteFrame( renderer, material, pObj, pSpriteAtlas, strFrameName, iFlags );
-  }
-
-  return pObj;
-}
-
-
-void SpriteAtlasUtils::SetSpriteFrame( std::weak_ptr<RenderSystem> renderer, Material* material, SceneObject* pObj,
-                                       SpriteAtlas* pSpriteAtlas, const std::string& strFrameName, int iFlags )
-{
-  NE_ASSERT( !renderer.expired(), "" );
-  NE_ASSERT( material, "" );
-  NE_ASSERT( pObj, "" );
-  NE_ASSERT( pSpriteAtlas, "" );
-
-  const auto renderDevicePtr = renderer.lock();
-  if ( !renderDevicePtr || material == nullptr || pObj == nullptr || pSpriteAtlas == nullptr )
-  {
-    return;
-  }
-  //
-  // Grab the specific frame that we are attempting to add to the scene.
-  //
-  SubTexture* subTexture = pSpriteAtlas->FindModuleSubTexture( strFrameName );
-  NE_ASSERT( subTexture, "" );
-  if ( subTexture == nullptr )
-  {
-    return;
-  }
-
-  auto state = SpriteDrawable::Prepare( *renderDevicePtr, *material, *pObj );
-  SpriteDrawable::UpdateFrame( *state, *subTexture, iFlags );
-}
-
-
-bool SpriteAtlasUtils::CheckForPixelCollision( SubTexture& subtexture1, int flags1, SubTexture& subtexture2, int flags2,
+bool CheckForPixelCollision( SubTexture& subtexture1, int flags1, SubTexture& subtexture2, int flags2,
                                                uint8 alphaValue )
 {
   Image image1, image2;
@@ -121,3 +71,5 @@ bool SpriteAtlasUtils::CheckForPixelCollision( SubTexture& subtexture1, int flag
 
   return false;
 }
+
+} // namespace Nebulae

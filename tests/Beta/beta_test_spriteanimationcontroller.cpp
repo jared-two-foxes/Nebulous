@@ -1,6 +1,5 @@
 #include <Nebulae/Alpha/InputLayout/InputLayout.h>
 #include <Nebulae/Alpha/InputLayout/InputLayoutImpl.h>
-#include <Nebulae/Beta/Scene/SpriteAtlasUtils.h>
 #include <Nebulae/Alpha/RenderStream/RenderStream.h>
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
@@ -261,11 +260,15 @@ TEST_F( SpriteAnimationControllerFixture, SpriteDrawableIsolatesExistingAndNewMa
     const auto original = object.GetSlot( 1 ).providers.front().second;
     ExpectBindings( original, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
 
-    SpriteAtlasUtils::SetSpriteFrame( device, &second, &object, &atlas, "frame_a", SAF_NONE );
+    const auto show = [&]( Material& shown, const char* frame, int flags )
+    {
+      const auto handle = SpriteDrawable::Prepare( *device, shown, object );
+      SpriteDrawable::UpdateFrame( *handle, *atlas.FindModuleSubTexture( frame ), flags );
+    };
+    show( second, "frame_a", SAF_NONE );
     for ( int i = 0; i < 8; ++i )
     {
-      SpriteAtlasUtils::SetSpriteFrame( device, &material, &object, &atlas, i % 2 ? "frame_b" : "frame_a",
-                                        SAF_FLIPX | SAF_FLIPY );
+      show( material, i % 2 ? "frame_b" : "frame_a", SAF_FLIPX | SAF_FLIPY );
     }
     ASSERT_EQ( 3u, object.GetSlotCount() );
     const auto& sprite = object.GetSlot( 1 );
