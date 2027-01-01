@@ -4,8 +4,6 @@
 #include <Nebulae/Alpha/InputLayout/InputLayout.h>
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
-#include <Nebulae/Alpha/Shaders/HardwareShader.h>
-#include <Nebulae/Alpha/Shaders/UniformDefinition.h>
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
 
@@ -82,40 +80,6 @@ void WidgetRenderer::Render( const std::list<Widget*>& widgets )
   NE_ASSERT( window, "Unable to retrieve the window object that the RenderDevice is bound to." );
   if ( !window || widgets.empty() )
     return;
-
-  const Real fLeft = 0.0f;
-  const Real fRight = (Real)window->GetWidth();
-  const Real fBottom = 0.0f;
-  const Real fTop = (Real)window->GetHeight();
-
-  // Setup bounds that we wish to be visible.
-  const Real fNear = 0.001f;
-  const Real fFar = 1000.0f;
-
-  // Create the ortho matrix.
-  Matrix4 projection;
-  projection.MakeOrthoMatrix( fLeft, fRight, fBottom, fTop, fNear, fFar );
-
-  // Grab the material that we are using.
-  if ( m_basicMaterial != NULL )
-  {
-    Pass* pass = m_basicMaterial->GetPass( 0 );
-
-    m_renderDevice->SetShaders( pass->GetVertexShader(), pass->GetPixelShader() );
-
-    UniformDefinition<Matrix4> projectionDef = m_renderDevice->GetUniformByName<Matrix4>( "projection" );
-    m_renderDevice->SetUniformBinding( projectionDef, projection );
-  }
-
-  if ( m_complexMaterial != NULL )
-  {
-    Pass* pass = m_complexMaterial->GetPass( 0 );
-
-    m_renderDevice->SetShaders( pass->GetVertexShader(), pass->GetPixelShader() );
-
-    UniformDefinition<Matrix4> projectionDef = m_renderDevice->GetUniformByName<Matrix4>( "projection" );
-    m_renderDevice->SetUniformBinding( projectionDef, projection );
-  }
 
   m_renderDevice->SetBlendingState( true );
   m_renderDevice->SetDepthTest( false );

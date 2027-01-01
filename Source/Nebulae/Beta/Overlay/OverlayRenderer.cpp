@@ -7,12 +7,12 @@
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
-#include <Nebulae/Alpha/Shaders/UniformDefinition.h>
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
 
 
 #include <Nebulae/Beta/Material/Material.h>
+#include <Nebulae/Beta/Overlay/ScreenDraw.h>
 #include <Nebulae/Beta/SpriteBatch/SpriteBatch.h>
 
 using namespace Nebulae;
@@ -54,6 +54,10 @@ bool OverlayRenderer::Init()
   Pass* pass = m_basicMaterial->CreatePass();
   pass->SetVertexShader( vertexShader );
   pass->SetPixelShader( pixelShader );
+  if ( !ReflectScreenPass( *m_renderDevice, *pass ) )
+  {
+    NE_LOG_WARN( "OverlayRenderer", "Failed to reflect the quad shaders; their uniforms will not be set." );
+  }
 
   vertexShader = m_renderDevice->FindShaderByName( "gui_complex_quad_vs.glsl" );
   if ( nullptr == vertexShader )
@@ -65,6 +69,10 @@ bool OverlayRenderer::Init()
   pass = m_complexMaterial->CreatePass();
   pass->SetVertexShader( vertexShader );
   pass->SetPixelShader( pixelShader );
+  if ( !ReflectScreenPass( *m_renderDevice, *pass ) )
+  {
+    NE_LOG_WARN( "OverlayRenderer", "Failed to reflect the complex quad shaders; their uniforms will not be set." );
+  }
 
 
   //
@@ -76,6 +84,7 @@ bool OverlayRenderer::Init()
     pBuffer = m_renderDevice->CreateBuffer( "GuiVertexBuffer", HBU_STATIC_WRITE_ONLY, 12 * sizeof( float ), HBB_VERTEX,
                                             (void*)&g_fRectVertices[0] );
   }
+  m_quadBuffer = pBuffer;
 
   pBuffer = m_renderDevice->FindBufferByName( "QuadBuffer" );
   if ( pBuffer == nullptr )
@@ -98,6 +107,7 @@ bool OverlayRenderer::Init()
   }
 
   delete pVertexDecl;
+  m_quadLayout = pInputLayout;
 
   return ( ( m_basicMaterial != nullptr ) && ( m_complexMaterial != nullptr ) && ( pBuffer != nullptr ) &&
            ( pInputLayout != nullptr ) );
@@ -122,44 +132,12 @@ void OverlayRenderer::DrawQuad( RenderSystemPtr renderer, const Nebulae::Point& 
       return;
     }
 
-    //
-    // Bind the material pass.
-    //
     Pass* pass = m_basicMaterial->GetPass( 0 );
     if ( nullptr == pass )
     {
       return;
     }
 
-    renderer->SetOperationType( OT_TRIANGLES );
-    renderer->SetShaders( pass->GetVertexShader(), pass->GetPixelShader() );
-
-
-    //
-    // Bind the Vertex Buffer
-    //
-    size_t offset = 0;
-    size_t stride = 2 * sizeof( float );
-    HardwareBuffer* buffer = renderer->FindBufferByName( "GuiVertexBuffer" );
-    if ( buffer )
-    {
-      renderer->SetVertexBuffers( 0, buffer, stride, offset );
-    }
-
-
-    //
-    // Bind the vertex input layout.
-    //
-    InputLayout* inputLayout = renderer->FindInputLayoutByName( "BasicGuiLayout" );
-    if ( inputLayout )
-    {
-      renderer->SetInputLayout( inputLayout );
-    }
-
-
-    //
-    // Create the uniform values for current pass.
-    //
     const RenderSystem::WindowPtr window = renderer->GetWindow();
     const int windowHeight = window->GetHeight();
     const Real colourModifier = 1 / 255.f;
@@ -170,20 +148,7 @@ void OverlayRenderer::DrawQuad( RenderSystemPtr renderer, const Nebulae::Point& 
                                   colour.a * colourModifier );
     Vector4 texCoord{ 0.0f, 0.0f, 1.0f, 1.0f };
 
-    static Texture* defaultWhiteTexture = renderer->FindTextureByName( "white.png" );
-    if ( !defaultWhiteTexture )
-    {
-      defaultWhiteTexture = renderer->CreateTexture( "white.png" );
-    }
-    const Texture* texture = defaultWhiteTexture;
-
-    auto offsetVarDef = renderer->GetUniformByName<Vector2>( "offset" );
-    auto sizeVarDef = renderer->GetUniformByName<Vector2>( "size" );
-    auto angleVarDef = renderer->GetUniformByName<float>( "angle" );
-    auto diffuseVarDef = renderer->GetUniformByName<Texture*>( "diffuseTexture" );
-    auto colourVarDef = renderer->GetUniformByName<Vector4>( "colour" );
-    auto texCoordVarDef = renderer->GetUniformByName<Vector4>( "texcoord" );
-    auto depthVarDef = renderer->GetUniformByName<float>( "depth" );
+    const Texture* texture = GetWhiteTexture( *renderer );
 
     if ( subtexture )
     {
@@ -198,18 +163,19 @@ void OverlayRenderer::DrawQuad( RenderSystemPtr renderer, const Nebulae::Point& 
       texCoord[3] = maxCoord.y;
     }
 
-    renderer->SetUniformBinding( offsetVarDef, windowOffset );
-    renderer->SetUniformBinding( sizeVarDef, size );
-    renderer->SetUniformBinding( angleVarDef, rotation );
-    renderer->SetUniformBinding( colourVarDef, modifiedColour );
-    renderer->SetUniformBinding<Texture*>( diffuseVarDef, texture );
-    renderer->SetUniformBinding( texCoordVarDef, texCoord );
-    renderer->SetUniformBinding( depthVarDef, depth );
+    UniformBinder uniforms;
+    uniforms.Set( "projection", MakeScreenProjection( window->GetWidth(), windowHeight ) );
+    uniforms.Set( "offset", windowOffset );
+    uniforms.Set( "size", size );
+    uniforms.Set( "angle", rotation );
+    uniforms.Set( "colour", modifiedColour );
+    uniforms.SetTexture( "diffuseTexture", texture, 0 );
+    uniforms.Set( "texcoord", texCoord );
+    uniforms.Set( "depth", depth );
 
-    //
-    // Draw geometry.
-    //
-    renderer->Draw( 6, 0 );
+    m_stream.Clear();
+    WriteScreenDraw( m_stream, *pass, uniforms, m_quadBuffer, m_quadLayout, 2 * sizeof( float ), 6 );
+    renderer->ExecuteStream( m_stream );
   }
 }
 
@@ -246,42 +212,6 @@ void OverlayRenderer::DrawComplexQuad( RenderSystemPtr renderer, const Nebulae::
     return;
   }
 
-  renderer->SetOperationType( OT_TRIANGLES );
-  renderer->SetShaders( pass->GetVertexShader(), pass->GetPixelShader() );
-
-
-  //
-  // Bind the Vertex Buffer
-  //
-  size_t offset = 0;
-  size_t stride = 2 * sizeof( float );
-  HardwareBuffer* buffer = renderer->FindBufferByName( "GuiVertexBuffer" );
-  if ( buffer )
-  {
-    renderer->SetVertexBuffers( 0, buffer, stride, offset );
-  }
-
-
-  //
-  // Bind the vertex input layout.
-  //
-  InputLayout* inputLayout = renderer->FindInputLayoutByName( "BasicGuiLayout" );
-  if ( inputLayout )
-  {
-    renderer->SetInputLayout( inputLayout );
-  }
-
-  //
-  // Create the uniform values for current pass.
-  //
-  auto leftVarDef = renderer->GetUniformByName<Vector4>( "left" );
-  auto rightVarDef = renderer->GetUniformByName<Vector4>( "right" );
-  auto diffuseVarDef = renderer->GetUniformByName<Texture*>( "diffuseTexture" );
-  auto colourVarDef = renderer->GetUniformByName<Vector4>( "colour" );
-  auto texCoordVarDef = renderer->GetUniformByName<Vector4>( "texcoord" );
-  auto depthVarDef = renderer->GetUniformByName<float>( "depth" );
-
-
   const Real colourModifier = 1 / 255.f;
   const Vector4 modifiedColour( colour.r * colourModifier, colour.g * colourModifier, colour.b * colourModifier,
                                 colour.a * colourModifier );
@@ -290,15 +220,7 @@ void OverlayRenderer::DrawComplexQuad( RenderSystemPtr renderer, const Nebulae::
   Vector4 texCoords( 0, 0, 1.0f, 1.0f );
 
 
-  //
-  // Set the uniform variables for current pass.
-  //
-  static Texture* defaultWhiteTexture = renderer->FindTextureByName( "white.png" );
-  if ( !defaultWhiteTexture )
-  {
-    defaultWhiteTexture = renderer->CreateTexture( "white.png" );
-  }
-  const Texture* pTexture = defaultWhiteTexture;
+  const Texture* pTexture = GetWhiteTexture( *renderer );
 
   if ( subtexture )
   {
@@ -313,17 +235,31 @@ void OverlayRenderer::DrawComplexQuad( RenderSystemPtr renderer, const Nebulae::
     texCoords[3] = maxCoord.y;
   }
 
-  renderer->SetUniformBinding( leftVarDef, leftCoords );
-  renderer->SetUniformBinding( rightVarDef, rightCoords );
-  renderer->SetUniformBinding( colourVarDef, modifiedColour );
-  renderer->SetUniformBinding<Texture*>( diffuseVarDef, pTexture );
-  renderer->SetUniformBinding( texCoordVarDef, texCoords );
-  renderer->SetUniformBinding( depthVarDef, depth );
+  UniformBinder uniforms;
+  uniforms.Set( "projection", MakeScreenProjection( window->GetWidth(), windowHeight ) );
+  uniforms.Set( "left", leftCoords );
+  uniforms.Set( "right", rightCoords );
+  uniforms.Set( "colour", modifiedColour );
+  uniforms.SetTexture( "diffuseTexture", pTexture, 0 );
+  uniforms.Set( "texcoord", texCoords );
+  uniforms.Set( "depth", depth );
 
-  //
-  // Draw geometry.
-  //
-  renderer->Draw( 6, 0 );
+  m_stream.Clear();
+  WriteScreenDraw( m_stream, *pass, uniforms, m_quadBuffer, m_quadLayout, 2 * sizeof( float ), 6 );
+  renderer->ExecuteStream( m_stream );
+}
+
+const Texture* OverlayRenderer::GetWhiteTexture( RenderSystem& renderer ) const
+{
+  if ( !m_whiteTexture )
+  {
+    m_whiteTexture = renderer.FindTextureByName( "white.png" );
+  }
+  if ( !m_whiteTexture )
+  {
+    m_whiteTexture = renderer.CreateTexture( "white.png" );
+  }
+  return m_whiteTexture;
 }
 
 void OverlayRenderer::Rectangle( RenderSystemPtr renderer, Nebulae::Point ul, Nebulae::Point lr, Colour colour,

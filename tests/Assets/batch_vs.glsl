@@ -15,5 +15,5 @@ void main(void)
   v_colour    = a_diffuse;
 
   // Generate the vertex position
-  gl_Position = a_vertex * projection;
+  gl_Position = projection * a_vertex;
 }

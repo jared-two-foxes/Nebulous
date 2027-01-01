@@ -1,0 +1,130 @@
+/// @file ScreenStreamGL_test.cpp
+/// Draws overlay quads and a sprite batch on the real OpenGL 3 renderer and checks pixels. It needs a display: use
+/// xvfb-run.
+
+#include "gtest/gtest.h"
+
+#include <Includes/RenderSystem_OGL.h>
+#include <Nebulae/Alpha/Texture/SubTexture.h>
+#include <Nebulae/Alpha/Texture/Texture.h>
+#include <Nebulae/Beta/Overlay/OverlayRenderer.h>
+#include <Nebulae/Beta/SpriteBatch/SpriteBatch.h>
+#include <Nebulae/Common/FileSystem/DiskFileDevice.h>
+#include <Nebulae/Common/FileSystem/FileSystem.h>
+#include <Nebulae/Common/Platform/Platform.h>
+#include <Nebulae/Common/Window/Window.h>
+
+#include <GL/gl.h>
+
+#include <array>
+#include <cstdio>
+#include <memory>
+
+using namespace Nebulae;
+
+namespace
+{
+
+using Rgb = std::array<int, 3>;
+
+constexpr Rgb Blue{ 0, 0, 255 };
+constexpr Rgb Red{ 255, 0, 0 };
+constexpr Rgb Green{ 0, 255, 0 };
+
+class ScreenStreamGL : public ::testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    m_platform = CreateAndInitiatePlatform();
+    ASSERT_TRUE( m_platform && m_platform->Initiate() ) << "No usable display.";
+    m_platform->GetFileSystem()->Mount( "disk", new DiskFileDevice( "../../tests/Assets" ) );
+
+    m_window = m_platform->CreateApplicationWindow( 0, 0, 800, 600 );
+    ASSERT_TRUE( m_window );
+    m_window->Show();
+
+    m_renderer = std::make_shared<RenderSystem_OGL>( m_platform->GetFileSystem(), m_window );
+    ASSERT_TRUE( m_renderer->Initiate() );
+    std::printf( "GL renderer: %s, version: %s\n", reinterpret_cast<const char*>( glGetString( GL_RENDERER ) ),
+                 reinterpret_cast<const char*>( glGetString( GL_VERSION ) ) );
+
+    m_renderer->SetClearColour( 0.0f, 0.0f, 1.0f, 1.0f );
+    m_renderer->SetDepthTest( false );
+  }
+
+  /// Checks a pixel of the back buffer, given in window pixels from the top left, as the GUI measures them.
+  void ExpectColour( const Rgb& expected, int x, int y ) const
+  {
+    unsigned char pixel[4] = {};
+    glReadBuffer( GL_BACK );
+    glReadPixels( x, m_window->GetHeight() - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel );
+    for ( int i = 0; i < 3; ++i )
+    {
+      EXPECT_NEAR( expected[i], pixel[i], 1 ) << "channel " << i << " at " << x << "," << y;
+    }
+  }
+
+  /// Checks that a red quad covers a pixel. The test texture is not white at its edges, so only the channel that the
+  /// blue background would leave behind is checked.
+  void ExpectCovered( int x, int y ) const
+  {
+    unsigned char pixel[4] = {};
+    glReadBuffer( GL_BACK );
+    glReadPixels( x, m_window->GetHeight() - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel );
+    EXPECT_EQ( 0, pixel[2] ) << "at " << x << "," << y;
+  }
+
+  // Declaration order gives the teardown order: renderer, then window, then platform.
+  std::shared_ptr<Platform> m_platform;
+  std::shared_ptr<Window> m_window;
+  std::shared_ptr<RenderSystem_OGL> m_renderer;
+};
+
+TEST_F( ScreenStreamGL, OverlayRectangleCoversItsPixels )
+{
+  OverlayRenderer overlay( m_renderer, nullptr );
+  ASSERT_TRUE( overlay.Init() );
+  m_renderer->Clear();
+
+  overlay.FlatRectangle( Point( 100, 50 ), Point( 300, 200 ), Colour( 255, 0, 0, 255 ), CLR_ZERO, 0 );
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  ExpectColour( Red, 200, 125 );
+  ExpectCovered( 101, 51 );
+  ExpectCovered( 298, 198 );
+  ExpectColour( Blue, 98, 51 );
+  ExpectColour( Blue, 101, 202 );
+
+  // Drawing leaves the application's clear colour alone.
+  m_renderer->Clear();
+  glFinish();
+  ExpectColour( Blue, 200, 125 );
+}
+
+TEST_F( ScreenStreamGL, SpriteBatchDrawsEveryTexture )
+{
+  SpriteBatch batcher( m_renderer );
+  ASSERT_TRUE( batcher.Init() );
+  Texture* white = m_renderer->CreateTexture( "white.png" );
+  Texture* gradient = m_renderer->CreateTexture( "gradient.png" );
+  ASSERT_TRUE( white && gradient );
+  const SubTexture whiteSprite( white );
+  const SubTexture gradientSprite( gradient );
+  m_renderer->Clear();
+
+  batcher.AddQuad( Point( 100, 50 ), Point( 200, 150 ), Colour( 255, 0, 0, 255 ), &whiteSprite );
+  batcher.AddQuad( Point( 400, 300 ), Point( 500, 400 ), Colour( 0, 255, 0, 255 ), &whiteSprite );
+  batcher.AddQuad( Point( 600, 450 ), Point( 700, 550 ), Colour( 0, 0, 0, 255 ), &gradientSprite );
+  batcher.Draw();
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  ExpectColour( Red, 150, 100 );
+  ExpectColour( Green, 450, 350 );
+  ExpectColour( Rgb{ 0, 0, 0 }, 650, 500 );
+  ExpectColour( Blue, 300, 225 );
+}
+
+} // namespace

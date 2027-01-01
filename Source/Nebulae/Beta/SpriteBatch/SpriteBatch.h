@@ -3,8 +3,12 @@
 
 #include <Nebulae/Common/Common.h>
 
+#include <Nebulae/Alpha/RenderStream/RenderStream.h>
+
 namespace Nebulae
 {
+class HardwareBuffer;
+class InputLayout;
 class Texture;
 class SubTexture;
 class RenderSystem;
@@ -104,6 +108,9 @@ private:
 private:
   RenderSystemPtr m_renderDevice;
   std::unique_ptr<Material> m_material;
+  HardwareBuffer* m_buffer{ nullptr };
+  InputLayout* m_inputLayout{ nullptr };
+  RenderStream m_stream; ///< Reused for each draw.
   QuadMap m_quads;
 
 public:
