@@ -25,6 +25,7 @@
 #include <array>
 #include <cstdio>
 #include <memory>
+#include <utility>
 
 using namespace Nebulae;
 
@@ -81,6 +82,15 @@ protected:
     EXPECT_EQ( 0, pixel[2] ) << "at " << x << "," << y;
   }
 
+  /// Reads a pixel of the back buffer, given in window pixels from the top left.
+  Rgb ReadColour( int x, int y ) const
+  {
+    unsigned char pixel[4] = {};
+    glReadBuffer( GL_BACK );
+    glReadPixels( x, m_window->GetHeight() - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel );
+    return Rgb{ pixel[0], pixel[1], pixel[2] };
+  }
+
   // Declaration order gives the teardown order: renderer, then window, then platform.
   std::shared_ptr<Platform> m_platform;
   std::shared_ptr<Window> m_window;
@@ -107,6 +117,57 @@ TEST_F( ScreenStreamGL, OverlayRectangleCoversItsPixels )
   m_renderer->Clear();
   glFinish();
   ExpectColour( Blue, 200, 125 );
+}
+
+TEST_F( ScreenStreamGL, FlatBorderSurroundsTheInterior )
+{
+  OverlayRenderer overlay( m_renderer, nullptr );
+  ASSERT_TRUE( overlay.Init() );
+  m_renderer->Clear();
+
+  overlay.FlatRectangle( Point( 100, 100 ), Point( 300, 200 ), Colour( 0, 255, 0, 255 ), Colour( 255, 0, 0, 255 ), 10 );
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  // Top, bottom, left and right edges. The test texture shades them, so red is only required to dominate.
+  for ( const auto& [x, y] : { std::pair{ 200, 105 }, { 200, 195 }, { 105, 150 }, { 295, 150 } } )
+  {
+    const Rgb pixel = ReadColour( x, y );
+    EXPECT_GT( pixel[0], 100 ) << "at " << x << "," << y;
+    EXPECT_EQ( 0, pixel[1] ) << "at " << x << "," << y;
+    EXPECT_EQ( 0, pixel[2] ) << "at " << x << "," << y;
+  }
+  EXPECT_EQ( 0, ReadColour( 200, 150 )[0] );
+  EXPECT_GT( ReadColour( 200, 150 )[1], 100 );
+  ExpectColour( Blue, 200, 97 );
+  ExpectColour( Blue, 303, 150 );
+}
+
+TEST_F( ScreenStreamGL, RaisedBevelIsLightAboveAndDarkBelow )
+{
+  OverlayRenderer overlay( m_renderer, nullptr );
+  ASSERT_TRUE( overlay.Init() );
+  m_renderer->Clear();
+
+  overlay.BeveledRectangle( Point( 100, 100 ), Point( 300, 200 ), Colour( 255, 0, 0, 255 ), Colour( 0, 100, 0, 255 ),
+                            true, 10 );
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  // The light colour has green 200 and the dark one 50, before the test texture shades them.
+  for ( const auto& [x, y] : { std::pair{ 200, 105 }, { 105, 150 } } )
+  {
+    const Rgb pixel = ReadColour( x, y );
+    EXPECT_GT( pixel[1], 100 ) << "at " << x << "," << y;
+    EXPECT_EQ( 0, pixel[2] ) << "at " << x << "," << y;
+  }
+  for ( const auto& [x, y] : { std::pair{ 200, 195 }, { 295, 150 } } )
+  {
+    const Rgb pixel = ReadColour( x, y );
+    EXPECT_GT( pixel[1], 20 ) << "at " << x << "," << y;
+    EXPECT_LT( pixel[1], 60 ) << "at " << x << "," << y;
+    EXPECT_EQ( 0, pixel[2] ) << "at " << x << "," << y;
+  }
 }
 
 TEST_F( ScreenStreamGL, CompiledSceneStreamKeepsTheClearColour )
