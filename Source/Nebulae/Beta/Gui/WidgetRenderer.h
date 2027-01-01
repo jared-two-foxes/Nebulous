@@ -34,16 +34,16 @@ private:
   FileArchivePtr m_fileSystem;                ///< File Access object.
   Scheme* m_activeScheme;                     ///< Active skin to use while rendering.
   std::vector<std::unique_ptr<FontRenderer>> m_fontRenderers; ///< List of font renderers.
-  const Widget* m_focusWidget;                ///< The widget which is currently considered the focus.
+  const Widget* m_focusWidget;                ///< The focused widget, set for the duration of Render().
 
 public:
   WidgetRenderer( FileArchivePtr fileSystem, SpriteBatch* batcher, RenderSystemPtr renderSystem );
   ~WidgetRenderer();
 
   FontRenderer* AddFont( const std::shared_ptr<Font>& font );
-  void SetFocusWindow( Widget* focusWidget );
 
-  void Render( const std::list<Widget*>& widgets );
+  /// Draws the widgets. The focused one, normally GuiManager::GetFocusWidget(), shows where typing will go.
+  void Render( const std::list<Widget*>& widgets, const Widget* focusWidget );
 
 private:
   const FontRenderer* FindFontRendererByFont( const std::shared_ptr<Font>& font ) const;

@@ -4,9 +4,13 @@
 
 #include <Nebulae/Alpha/Buffer/HardwareBuffer.h>
 #include <Nebulae/Alpha/InputLayout/InputLayout.h>
+#include <Nebulae/Alpha/InputLayout/InputLayoutImpl.h>
+#include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 #include <Nebulae/Alpha/RenderStream/RenderStream.h>
+#include <Nebulae/Alpha/Texture/TextureImpl.h>
 
 #include <Nebulae/Beta/Gui/Control/ButtonControl.h>
+#include <Nebulae/Beta/Gui/Control/EditControl.h>
 #include <Nebulae/Beta/Gui/GuiManager.h>
 #include <Nebulae/Beta/Gui/Widget.h>
 #include <Nebulae/Beta/Gui/WidgetRenderer.h>
@@ -24,6 +28,22 @@
 using namespace Nebulae;
 
 using ::testing::NiceMock;
+
+namespace
+{
+int CountDraws( const RenderStream& stream )
+{
+  int draws = 0;
+  for ( std::size_t offset = 0; offset < stream.Size(); )
+  {
+    PacketHeader header{};
+    std::memcpy( &header, stream.Data() + offset, sizeof( header ) );
+    draws += header.type == PT_Draw ? 1 : 0;
+    offset += header.size;
+  }
+  return draws;
+}
+} // namespace
 
 class WidgetRendererFixture : public ::testing::Test
 {
@@ -77,21 +97,52 @@ TEST_F( WidgetRendererFixture, Render_DrawsButtons )
   // The button is drawn as four bevels and an interior, each submitted through a RenderStream.
   int draws = 0;
   ON_CALL( *device, ExecuteStream( _ ) )
-    .WillByDefault(
-      [&draws]( const RenderStream& stream )
-      {
-        for ( std::size_t offset = 0; offset < stream.Size(); )
-        {
-          PacketHeader header{};
-          std::memcpy( &header, stream.Data() + offset, sizeof( header ) );
-          draws += header.type == PT_Draw ? 1 : 0;
-          offset += header.size;
-        }
-      } );
+    .WillByDefault( [&draws]( const RenderStream& stream ) { draws += CountDraws( stream ); } );
   EXPECT_CALL( *device, Draw( _, _ ) ).Times( 0 );
 
   // act
-  renderer->Render( widgetList );
+  renderer->Render( widgetList, nullptr );
 
   EXPECT_EQ( 5, draws );
+}
+
+TEST_F( WidgetRendererFixture, Render_DrawsACaretOnlyInTheFocusedEditControl )
+{
+  using ::testing::_;
+
+  ::testing::DefaultValue<UniformDefinitionBase>::Set( UniformDefinitionBase() );
+  // Loading a font fills textures and looks up input layouts, which the mock device otherwise cannot create.
+  ON_CALL( *device, CreateTextureImpl( _ ) )
+    .WillByDefault( []( const std::string& name ) { return new TextureImpl( name ); } );
+  ON_CALL( *device, CreateInputLayoutImpl( _, _ ) )
+    .WillByDefault( []( const VertexDeceleration* declaration, const HardwareShader* shader )
+                    { return new InputLayoutImpl( declaration, shader ); } );
+  renderer->Init();
+
+  GuiManager mgr( fileSystem, device );
+  const std::shared_ptr<Font> font = mgr.GetFont( "fonts/consola.ttf", 24 );
+  ASSERT_TRUE( font );
+  // Empty, so that no glyphs are drawn and every draw is a rectangle.
+  EditControl edit( *mgr.GetWidgetFactory(), 0, 0, 100, "", font, CLR_BLACK );
+  ButtonControl other( *mgr.GetWidgetFactory(), 0, 50, 10, 10, "", std::shared_ptr<Font>(), CLR_BLACK, CLR_WHITE );
+  const std::list<Widget*> widgetList{ &edit };
+
+  int draws = 0;
+  ON_CALL( *device, ExecuteStream( _ ) )
+    .WillByDefault( [&draws]( const RenderStream& stream ) { draws += CountDraws( stream ); } );
+  const auto drawsWithFocusOn = [&]( const Widget* focus )
+  {
+    draws = 0;
+    renderer->Render( widgetList, focus );
+    return draws;
+  };
+
+  const int unfocused = drawsWithFocusOn( nullptr );
+  EXPECT_GT( unfocused, 0 );
+  EXPECT_EQ( unfocused + 1, drawsWithFocusOn( &edit ) );
+  EXPECT_EQ( unfocused, drawsWithFocusOn( &other ) );
+  // The caret goes away again, and a disabled control never shows one.
+  EXPECT_EQ( unfocused, drawsWithFocusOn( nullptr ) );
+  edit.SetDisabled( true );
+  EXPECT_EQ( unfocused, drawsWithFocusOn( &edit ) );
 }

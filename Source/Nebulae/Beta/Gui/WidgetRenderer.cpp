@@ -21,6 +21,8 @@
 #include <Nebulae/Beta/Material/Material.h>
 #include <Nebulae/Beta/SpriteBatch/SpriteBatch.h>
 
+#include <algorithm>
+
 using namespace Nebulae;
 
 namespace
@@ -62,14 +64,15 @@ FontRenderer* WidgetRenderer::AddFont( const std::shared_ptr<Font>& font )
   return m_fontRenderers.back().get();
 }
 
-void WidgetRenderer::SetFocusWindow( Widget* focusWidget ) { m_focusWidget = focusWidget; }
-
-void WidgetRenderer::Render( const std::list<Widget*>& widgets )
+void WidgetRenderer::Render( const std::list<Widget*>& widgets, const Widget* focusWidget )
 ///
 /// Renders the widgets with the overlay renderer and sprite batch, which submit RenderStreams.
 ///
-/// @param system
-///   The ui system to render.
+/// @param widgets
+///   The widgets to render, front first.
+///
+/// @param focusWidget
+///   The widget with the input focus, or nullptr.
 ///
 /// @return
 ///   Nothing.
@@ -79,6 +82,8 @@ void WidgetRenderer::Render( const std::list<Widget*>& widgets )
   NE_ASSERT( window, "Unable to retrieve the window object that the RenderDevice is bound to." );
   if ( !window || widgets.empty() )
     return;
+
+  m_focusWidget = focusWidget;
 
   m_renderDevice->SetBlendingState( true );
   m_renderDevice->SetDepthTest( false );
@@ -305,6 +310,9 @@ void WidgetRenderer::RenderEditControl( const EditControl& control, int32 depth 
 
   Point ul = control.GetUpperLeft(), lr = control.GetLowerRight();
   Point client_ul = control.GetClientUpperLeft(), client_lr = control.GetClientLowerRight();
+  // The text sits inside the margin, as the control assumes when it turns a touch into a cursor position.
+  const int32 text_left = ul.x + EditControl::PIXEL_MARGIN;
+  const int32 text_right = lr.x - EditControl::PIXEL_MARGIN;
 
   // This is probably less than ideal and it requires that the render functions be non-const
   // but at this point it's the easiest option.
@@ -334,9 +342,9 @@ void WidgetRenderer::RenderEditControl( const EditControl& control, int32 depth 
 
     // draw hiliting
     Point hilite_ul(
-      client_ul.x + ( low_cursor_pos < 1 ? 0 : char_data[Value( low_cursor_pos - 1 )].extent ) - first_char_offset,
+      text_left + ( low_cursor_pos < 1 ? 0 : char_data[Value( low_cursor_pos - 1 )].extent ) - first_char_offset,
       client_ul.y );
-    Point hilite_lr( client_ul.x + char_data[Value( high_cursor_pos - 1 )].extent - first_char_offset, client_lr.y );
+    Point hilite_lr( text_left + char_data[Value( high_cursor_pos - 1 )].extent - first_char_offset, client_lr.y );
     FlatRectangle( hilite_ul, hilite_lr, hilite_color_to_use, CLR_ZERO,
                    static_cast<uint32>( 0 ) ); // int-to-uint32, zero border
 
@@ -348,7 +356,7 @@ void WidgetRenderer::RenderEditControl( const EditControl& control, int32 depth 
     const StrSize INDEX_2 = StringIndexOf( 0, std::min( high_cursor_pos, last_visible_char ), control.GetLineData() );
 
     // draw text
-    int32 text_x_pos = ul.x + EditControl::PIXEL_MARGIN;
+    int32 text_x_pos = text_left;
 
     // TODO: Use subrange RenderText()
 
@@ -365,14 +373,19 @@ void WidgetRenderer::RenderEditControl( const EditControl& control, int32 depth 
   }
   else // no selected text
   {
-    fontRenderer->RenderText( Point( client_ul.x, text_y_pos ),
+    fontRenderer->RenderText( Point( text_left, text_y_pos ),
                               control.GetText().substr( Value( INDEX_0 ), Value( INDEX_END - INDEX_0 ) ),
                               text_color_to_use );
+  }
 
-    if ( m_focusWidget == &control )
-    {
-      // No caret is drawn yet: see BOT-204.
-    }
+  // The caret goes in front of the character at the cursor, which is the moving end of a selection.
+  if ( m_focusWidget == &control && !control.IsDisabled() )
+  {
+    const CPSize cursor = control.CursorPosn().second;
+    const int32 advance = cursor > CP0 ? char_data[Value( cursor - 1 )].extent : 0;
+    const int32 x = std::clamp<int32>( text_left + advance - first_char_offset, text_left, text_right );
+    FlatRectangle( Point( x, text_y_pos ), Point( x + 1, text_y_pos + control.GetFont()->Height() ),
+                   text_color_to_use, CLR_ZERO, 0 );
   }
 
   // EndScissorClipping();
