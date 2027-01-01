@@ -15,6 +15,10 @@
 #include <Nebulae/Alpha/Texture/Texture.h>
 #include <Nebulae/Alpha/Texture/TextureImpl.h>
 
+#include <Nebulae/Beta/Gui/GuiManager.h>
+#include <Nebulae/Beta/Gui/Control/StaticGraphic.h>
+#include <Nebulae/Beta/Gui/WidgetFactory.h>
+#include <Nebulae/Beta/Gui/WidgetRenderer.h>
 #include <Nebulae/Beta/Overlay/OverlayRenderer.h>
 #include <Nebulae/Beta/SpriteBatch/SpriteBatch.h>
 
@@ -354,3 +358,28 @@ TEST_F( SpriteBatchOrderFixture, AFullBufferStartsANewDrawWithoutSubmittingEarly
 }
 
 } // namespace
+
+TEST_F( ScreenStreamFixture, WidgetRendererDrawsTheFrontWidgetLast )
+{
+  SpriteBatch batcher( m_device );
+  ASSERT_TRUE( batcher.Init() );
+  Texture* behind = m_device->CreateTexture( "white.png" );
+  Texture* front = m_device->CreateTexture( "gradient.png" );
+  SubTexture behindSprite( behind );
+  SubTexture frontSprite( front );
+
+  GuiManager gui( m_fileSystem, m_device );
+  WidgetRenderer renderer( m_fileSystem, &batcher, m_device );
+  const WidgetFactory factory;
+  const std::unique_ptr<StaticGraphic> first( factory.CreateStaticGraphic( 0, 0, 10, 10, &behindSprite ) );
+  const std::unique_ptr<StaticGraphic> second( factory.CreateStaticGraphic( 5, 5, 10, 10, &frontSprite ) );
+  // A widget registered later is in front of the earlier ones.
+  gui.Register( first.get() );
+  gui.Register( second.get() );
+
+  renderer.Render( gui.GetRegisteredWidgets() );
+
+  ASSERT_EQ( 2u, m_submissions.size() );
+  EXPECT_EQ( behind, m_submissions[0].textures.at( 0 ) );
+  EXPECT_EQ( front, m_submissions[1].textures.at( 0 ) );
+}
