@@ -571,7 +571,10 @@ void RenderSystem_OGL::ExecuteStream( const RenderStream& stream )
       SetBlendingState( packet->blendingEnabled );
       SetDepthTest( packet->depthTestEnabled );
       SetDepthWrite( !packet->depthWriteDisabled );
-      SetClearColour( packet->clearColourR, packet->clearColourG, packet->clearColourB, packet->clearColourA );
+      if ( packet->applyClearColour )
+      {
+        SetClearColour( packet->clearColourR, packet->clearColourG, packet->clearColourB, packet->clearColourA );
+      }
     }
     break;
 

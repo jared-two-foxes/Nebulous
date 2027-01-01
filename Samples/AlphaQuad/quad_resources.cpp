@@ -198,6 +198,7 @@ RenderStream BuildQuadStream( const QuadResources& res )
   rsPacket.header.type = PT_SetRenderState;
   rsPacket.blendingEnabled = false;
   rsPacket.depthTestEnabled = false;
+  rsPacket.applyClearColour = true;
   rsPacket.clearColourR = 0.0f;
   rsPacket.clearColourG = 0.0f;
   rsPacket.clearColourB = 0.0f;

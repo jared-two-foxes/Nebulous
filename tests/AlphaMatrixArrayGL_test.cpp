@@ -127,6 +127,7 @@ protected:
     stream.Write( geometry );
     PacketSetRenderState state{};
     state.header.type = PT_SetRenderState;
+    state.applyClearColour = true;
     state.clearColourA = 1.0f;
     stream.Write( state );
     for ( const UniformBinding& binding : m_binder.GetBindings() )
