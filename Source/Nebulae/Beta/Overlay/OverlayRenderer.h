@@ -42,13 +42,14 @@ public:
 
   virtual bool Init();
 
-  /** Renders a rectangle starting at ul and ending just before lr, and
-      assumes that OpenGL in in a "2D" state.  The border is drawn in the
+  /** Renders a rectangle starting at ul and ending just before lr, in window
+      pixels, and expects the caller to have set blending and depth testing for
+      screen-space drawing.  The border is drawn in the
       desired thickness and color, then whatever is space is left inside
       that is filled with color \a color.  No checking is done to make sure
       that \a borderThick * 2 is <= \a lr.x - \a ul.x (or <= \a lr.y - \a
-      ul.y, for that matter).  This method of drawing and the 2D
-      requirements are true for all functions that follow. */
+      ul.y, for that matter).  This method of drawing and these expectations
+      are true for all functions that follow. */
   void FlatRectangle( Point ul, Point lr, Colour color, Colour borderColor, uint32 borderThick = 2 ) const;
 
   /** Like FlatRectangle(), but with a "beveled" appearance.  The

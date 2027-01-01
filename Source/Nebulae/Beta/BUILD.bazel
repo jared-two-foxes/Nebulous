@@ -15,6 +15,13 @@ filegroup(
     visibility = ["//tests:__pkg__"],
 )
 
+# Read by the test that guards the RenderStream boundary.
+filegroup(
+    name = "render_boundary_sources",
+    srcs = glob(["**/*.cpp", "**/*.h"]),
+    visibility = ["//tests:__pkg__"],
+)
+
 cc_library(
     name = "beta",
     srcs = glob(["**/*.cpp"]),
