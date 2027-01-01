@@ -1,65 +1,51 @@
-
 #include "Effect.h"
 
-#include <Nebulae/Alpha/Buffer/HardwareBuffer.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
+#include <Nebulae/Alpha/Shaders/UniformBinder.h>
+
+#include <Nebulae/Beta/Overlay/ScreenDraw.h>
 
 using Nebulae::Effect;
 
 
-const Nebulae::HardwareShader* Effect::GetVertexShader() const { return m_vertexShader; }
+const Nebulae::HardwareShader* Effect::GetVertexShader() const { return m_pass.GetVertexShader(); }
 
-const Nebulae::HardwareShader* Effect::GetPixleShader() const { return m_pixelShader; }
-
-
-Effect::Effect() : m_vertexShader( nullptr ), m_pixelShader( nullptr ) {}
+const Nebulae::HardwareShader* Effect::GetPixleShader() const { return m_pass.GetPixelShader(); }
 
 
-Effect::~Effect()
+Effect::Effect()
 {
-  if ( m_vertexShader )
-  {
-    delete m_vertexShader;
-  }
-  if ( m_pixelShader )
-  {
-    delete m_pixelShader;
-  }
+  m_world.SetIdentity();
+  m_view.SetIdentity();
+  m_projection.SetIdentity();
 }
 
 
 void Effect::Init( RenderSystemPtr renderDevice )
 {
-  NE_ASSERT( !m_vertexShader, "Init called but vertex shader already exists." );
-  NE_ASSERT( !m_pixelShader, "Init called but pixel shader already exists." );
+  NE_ASSERT( !m_pass.GetVertexShader(), "Init called but vertex shader already exists." );
+  NE_ASSERT( !m_pass.GetPixelShader(), "Init called but pixel shader already exists." );
 
-  m_vertexShader = renderDevice->CreateShader( "debug_vs.glsl", VERTEX_SHADER );
-  m_pixelShader = renderDevice->CreateShader( "debug_fs.glsl", PIXEL_SHADER );
+  m_pass.SetVertexShader( renderDevice->CreateShader( "debug_vs.glsl", VERTEX_SHADER ) );
+  m_pass.SetPixelShader( renderDevice->CreateShader( "debug_fs.glsl", PIXEL_SHADER ) );
+  if ( !ReflectScreenPass( *renderDevice, m_pass ) )
+  {
+    NE_LOG_WARN( "Effect", "Failed to reflect the debug shaders; their uniforms will not be set." );
+  }
 }
 
 
-void Effect::Apply( Effect::RenderSystemPtr renderDevice )
+void Effect::Draw( RenderSystemPtr renderDevice, HardwareBuffer* vertexBuffer, InputLayout* inputLayout,
+                   std::size_t stride, std::size_t vertexCount, OperationType topology )
 {
-  // Set the Shaders for this pass.
-  renderDevice->SetShaders( m_vertexShader, m_pixelShader );
+  UniformBinder uniforms;
+  uniforms.Set( "world", m_world );
+  uniforms.Set( "view", m_view );
+  uniforms.Set( "projection", m_projection );
 
-  UniformDefinition<Matrix4> uWorld = renderDevice->GetUniformByName<Matrix4>( "world" );
-  // if ( uWorld.IsValid() )
-  {
-    renderDevice->SetUniformBinding( uWorld, m_world );
-  }
-
-  UniformDefinition<Matrix4> uView = renderDevice->GetUniformByName<Matrix4>( "view" );
-  // if ( uView.IsValid() )
-  {
-    renderDevice->SetUniformBinding( uView, m_view );
-  }
-
-  UniformDefinition<Matrix4> uProjection = renderDevice->GetUniformByName<Matrix4>( "projection" );
-  // if ( uProjection.IsValid() )
-  {
-    renderDevice->SetUniformBinding( uProjection, m_projection );
-  }
+  m_stream.Clear();
+  WriteScreenDraw( m_stream, m_pass, uniforms, vertexBuffer, inputLayout, stride, vertexCount, topology );
+  renderDevice->ExecuteStream( m_stream );
 }
 
 

@@ -3,10 +3,19 @@
 
 #include <Nebulae/Common/Common.h>
 
+#include <Nebulae/Alpha/RenderStream/RenderStream.h>
+#include <Nebulae/Alpha/RenderSystem/OperationType.h>
+
+#include <Nebulae/Beta/Material/Pass.h>
+
+#include <cstddef>
+
 namespace Nebulae
 {
 
+class HardwareBuffer;
 class HardwareShader;
+class InputLayout;
 class RenderSystem;
 
 class Effect
@@ -18,8 +27,8 @@ public:
   typedef std::shared_ptr<RenderSystem> RenderSystemPtr;
 
 private:
-  HardwareShader* m_vertexShader;
-  HardwareShader* m_pixelShader;
+  Pass m_pass;           ///< Shaders and their uniforms. The render system owns the shaders.
+  RenderStream m_stream; ///< Reused for each draw.
 
   Matrix4 m_world;
   Matrix4 m_view;
@@ -27,10 +36,11 @@ private:
 
 public:
   Effect();
-  ~Effect();
 
   void Init( RenderSystemPtr renderDevice );
-  void Apply( RenderSystemPtr renderDevice );
+  /// Draws \a vertexCount vertices of the buffer with this effect's shaders and matrices.
+  void Draw( RenderSystemPtr renderDevice, HardwareBuffer* vertexBuffer, InputLayout* inputLayout, std::size_t stride,
+             std::size_t vertexCount, OperationType topology );
 
   const HardwareShader* GetVertexShader() const;
   const HardwareShader* GetPixleShader() const;

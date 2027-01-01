@@ -7,10 +7,12 @@
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
+#include <Nebulae/Alpha/Shaders/UniformBinder.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
 
 #include <Nebulae/Beta/Camera/Camera.h>
 #include <Nebulae/Beta/Material/Material.h>
+#include <Nebulae/Beta/Overlay/ScreenDraw.h>
 
 namespace Nebulae
 {
@@ -18,8 +20,7 @@ namespace Nebulae
 #define MAX_DEBUG_LINES 128
 
 DebugUtil::DebugUtil( RenderSystemPtr renderer )
-  : m_primitiveCount( 0 ),
-    m_renderSystem( renderer ),
+  : m_renderSystem( renderer ),
     m_material( nullptr ),
     m_vertexBuffer( nullptr ),
     m_inputLayout( nullptr )
@@ -38,9 +39,13 @@ void DebugUtil::Init()
   Pass* pass = m_material->CreatePass();
   pass->SetVertexShader( vertexShader );
   pass->SetPixelShader( pixelShader );
+  if ( !ReflectScreenPass( *m_renderSystem, *pass ) )
+  {
+    NE_LOG_WARN( "DebugUtil", "Failed to reflect the debug shaders; their uniforms will not be set." );
+  }
 
   const uint32 vertexSize = 7 * sizeof( Real );
-  const uint32 bufferSize = MAX_DEBUG_LINES * vertexSize;
+  const uint32 bufferSize = MAX_DEBUG_LINES * 2 * vertexSize; // Two ends to a line.
 
   m_vertexBuffer = m_renderSystem->FindBufferByName( "DebugBuffer" );
   if ( m_vertexBuffer == nullptr )
@@ -66,47 +71,15 @@ void DebugUtil::Init()
 }
 
 
-void DebugUtil::Reset() { m_primitiveCount = 0; }
+void DebugUtil::Reset() { m_vertices.clear(); }
 
 
 void DebugUtil::AddLine( const Vector4& p1, const Vector4& p2, const Vector4& colour )
 {
-  struct DebugVertex
+  if ( m_vertices.size() < MAX_DEBUG_LINES * 2 )
   {
-    float position[3];
-    float colour[4];
-  };
-
-  if ( m_primitiveCount < MAX_DEBUG_LINES )
-  {
-    DebugVertex* pVertexData = static_cast<DebugVertex*>( m_vertexBuffer->Lock( HBL_NORMAL ) );
-    if ( pVertexData )
-    {
-      // 2 verts per primitive
-      DebugVertex* vertex = pVertexData + m_primitiveCount * 2;
-
-      vertex->position[0] = p1.x;
-      vertex->position[1] = p1.y;
-      vertex->position[2] = p1.z;
-      vertex->colour[0] = colour.x;
-      vertex->colour[1] = colour.y;
-      vertex->colour[2] = colour.z;
-      vertex->colour[3] = 1.f;
-
-      vertex++;
-
-      vertex->position[0] = p2.x;
-      vertex->position[1] = p2.y;
-      vertex->position[2] = p2.z;
-      vertex->colour[0] = colour.x;
-      vertex->colour[1] = colour.y;
-      vertex->colour[2] = colour.z;
-      vertex->colour[3] = 1.f;
-
-      m_primitiveCount++;
-
-      m_vertexBuffer->Unlock();
-    }
+    m_vertices.push_back( { { p1.x, p1.y, p1.z }, { colour.x, colour.y, colour.z, 1.f } } );
+    m_vertices.push_back( { { p2.x, p2.y, p2.z }, { colour.x, colour.y, colour.z, 1.f } } );
   }
 }
 
@@ -132,41 +105,21 @@ void DebugUtil::Draw( const CameraPtr& camera )
 {
   NE_ASSERT( m_material != NULL, "Material is not set for Debug drawing util." );
 
-  if ( m_material )
+  if ( m_material && !m_vertices.empty() )
   {
-    // Grab the pass for the material (there is only one).
-    Pass* pass = m_material->GetPass( 0 );
+    m_vertexBuffer->WriteData( 0, m_vertices.size() * sizeof( Vertex ), m_vertices.data(), true );
 
-    // Set the pass to the render system.
-    m_renderSystem->SetShaders( pass->GetVertexShader(), pass->GetPixelShader() );
-
-    // Set the Vertex Buffer
-    size_t iOffset = 0;
-    size_t iStride = 7 * sizeof( Real );
-    m_renderSystem->SetVertexBuffers( 0, m_vertexBuffer, iStride, iOffset );
-
-    // Set the Vertex input layout
-    m_renderSystem->SetInputLayout( m_inputLayout );
-
-    // Set the operation type
-    m_renderSystem->SetOperationType( OT_LINES );
-
-    // Create projection variable from desc.
-    UniformDefinition<Matrix4> worldVarDef = m_renderSystem->GetUniformByName<Matrix4>( "world" );
-    UniformDefinition<Matrix4> viewVarDef = m_renderSystem->GetUniformByName<Matrix4>( "view" );
-    UniformDefinition<Matrix4> projectionVarDef = m_renderSystem->GetUniformByName<Matrix4>( "projection" );
-
-    // Calculate the local transform
+    UniformBinder uniforms;
     Matrix4 worldMatrix;
     worldMatrix.SetIdentity();
+    uniforms.Set( "world", worldMatrix );
+    uniforms.Set( "view", camera->GetViewMatrix() );
+    uniforms.Set( "projection", camera->GetProjectionMatrix() );
 
-    // Set camera transforms for pass
-    m_renderSystem->SetUniformBinding( worldVarDef, worldMatrix );
-    m_renderSystem->SetUniformBinding( viewVarDef, camera->GetViewMatrix() );
-    m_renderSystem->SetUniformBinding( projectionVarDef, camera->GetProjectionMatrix() );
-
-    // Draw particle.
-    m_renderSystem->Draw( m_primitiveCount * 2, 0 );
+    m_stream.Clear();
+    WriteScreenDraw( m_stream, *m_material->GetPass( 0 ), uniforms, m_vertexBuffer, m_inputLayout, sizeof( Vertex ),
+                     m_vertices.size(), OT_LINES );
+    m_renderSystem->ExecuteStream( m_stream );
   }
 }
 

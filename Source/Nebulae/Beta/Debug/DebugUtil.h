@@ -3,6 +3,10 @@
 
 #include <Nebulae/Common/Common.h>
 
+#include <Nebulae/Alpha/RenderStream/RenderStream.h>
+
+#include <vector>
+
 namespace Nebulae
 {
 
@@ -22,11 +26,18 @@ public:
   typedef std::shared_ptr<Nebulae::Camera> CameraPtr;
 
 private:
-  uint32 m_primitiveCount;
+  struct Vertex
+  {
+    float position[3];
+    float colour[4];
+  };
+
+  std::vector<Vertex> m_vertices; ///< Two per line, uploaded when drawn.
   RenderSystemPtr m_renderSystem;
   Material* m_material;
   HardwareBuffer* m_vertexBuffer;
   InputLayout* m_inputLayout;
+  RenderStream m_stream; ///< Reused for each draw.
 
 public:
   DebugUtil( RenderSystemPtr renderer );

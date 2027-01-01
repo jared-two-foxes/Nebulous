@@ -9,10 +9,20 @@
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 #include <Nebulae/Alpha/Shaders/HardwareShader.h>
 
+#include <Nebulae/Beta/PrimitiveBatch/Effect.h>
+
+#include <string>
+#include <vector>
+
 namespace Nebulae
 {
 
-class Effect;
+/// A different number each call, so batches do not share named render system resources.
+inline std::size_t NextPrimitiveBatchId()
+{
+  static std::size_t id = 0;
+  return ++id;
+}
 
 
 template <class VertexType> class PrimitiveBatch
@@ -30,9 +40,9 @@ public:
 private:
   RenderSystemPtr m_renderSystem;
   HardwareBuffer* m_vertexBuffer;
-  char* m_scratchBuffer;
-  std::size_t m_vertexBufferSize;
-  std::size_t m_count;
+  std::vector<VertexType> m_vertices; ///< Vertices waiting for the next flush.
+  std::size_t m_maxVertices;
+  std::size_t m_id;
   Effect* m_boundEffect;
   VertexDeceleration* m_decleration;
   InputLayout* m_inputLayout;
@@ -42,19 +52,15 @@ public:
                   size_t maxVertices = DefaultBatchSize )
     : m_renderSystem( renderSystem ),
       m_vertexBuffer( nullptr ),
-      m_scratchBuffer( nullptr ),
-      m_vertexBufferSize( 0 ),
-      m_count( 0 ),
+      m_maxVertices( maxVertices ),
+      m_id( NextPrimitiveBatchId() ),
       m_boundEffect( nullptr ),
       m_decleration( nullptr ),
       m_inputLayout( nullptr )
   {
-    m_vertexBufferSize = maxVertices * sizeof( VertexType );
-    m_vertexBuffer = renderSystem->CreateBuffer( "", HBU_DYNAMIC_WRITE_ONLY, m_vertexBufferSize, HBB_VERTEX, nullptr );
-    m_scratchBuffer = (char*)_aligned_malloc( DefaultBatchSize * sizeof( VertexType ), 16 );
-
-    // m_indexBuffer = renderSystem->CreateBuffer( "", HBU_DYNAMIC_WRITE_ONLY, maxIndices * sizeof(uint16_t), HBB_INDEX,
-    // nullptr );
+    m_vertices.reserve( maxVertices );
+    m_vertexBuffer = renderSystem->CreateBuffer( "PrimitiveBatch" + std::to_string( m_id ), HBU_DYNAMIC_WRITE_ONLY,
+                                                 maxVertices * sizeof( VertexType ), HBB_VERTEX, nullptr );
 
     // Create a vertex decleration for this vertex type.
     m_decleration = new VertexDeceleration( 2 );
@@ -62,17 +68,8 @@ public:
     m_decleration->AddElement( VET_FLOAT4, VES_DIFFUSE, 0 );
   }
 
-  ~PrimitiveBatch()
-  {
-    if ( m_scratchBuffer )
-      _aligned_free( m_scratchBuffer );
-
-    if ( m_vertexBuffer )
-      delete m_vertexBuffer;
-
-    if ( m_decleration )
-      delete m_decleration;
-  }
+  // The render system owns the buffer and the input layout.
+  ~PrimitiveBatch() { delete m_decleration; }
 
   void Begin( Effect* effect )
   {
@@ -80,62 +77,46 @@ public:
     {
       m_boundEffect = effect;
 
-      m_inputLayout =
-        m_renderSystem->CreateInputLayout( "batch_layout", m_decleration, m_boundEffect->GetVertexShader() );
+      m_inputLayout = m_renderSystem->CreateInputLayout( "PrimitiveBatchLayout" + std::to_string( m_id ), m_decleration,
+                                                         m_boundEffect->GetVertexShader() );
     }
 
-    m_count = 0;
+    m_vertices.clear();
   }
 
-  void End()
-  {
-    if ( m_count > 0 )
-      Flush();
-  }
+  void End() { Flush(); }
 
   void Flush()
   {
-    NE_ASSERT( m_count > 0, "" );
+    if ( m_vertices.empty() )
+    {
+      return;
+    }
 
-    m_boundEffect->Apply( m_renderSystem );
-
-    int size = sizeof( VertexType );
-
-    // Map the buffer for writing.
-    m_vertexBuffer->WriteData( 0, m_count * sizeof( VertexType ), m_scratchBuffer, true );
-    // void* pMappedMemory = m_vertexBuffer->Lock( 0, m_count*sizeof(VertexType), HBL_DISCARD );
-    // memcpy( pMappedMemory, m_scratchBuffer, m_count*sizeof(VertexType) );
-    // m_vertexBuffer->Unlock();
-
-    // Set the Vertex Buffer.
-    std::size_t iOffset = 0;
-    std::size_t iStride = 0; // sizeof(VertexType);
-    m_renderSystem->SetVertexBuffers( 0, m_vertexBuffer, iStride, iOffset );
-
-    // Set the Vertex input layout.
-    m_renderSystem->SetInputLayout( m_inputLayout );
+    m_vertexBuffer->WriteData( 0, m_vertices.size() * sizeof( VertexType ), m_vertices.data(), true );
 
     // @todo get and reset depth test?
     m_renderSystem->SetDepthTest( false );
 
     // Draw to backbuffer.
-    m_renderSystem->SetOperationType( OT_LINES );
-    m_renderSystem->Draw( m_count, 0 );
+    m_boundEffect->Draw( m_renderSystem, m_vertexBuffer, m_inputLayout, sizeof( VertexType ), m_vertices.size(),
+                         OT_LINES );
 
     // @todo get and reset depth test?
     m_renderSystem->SetDepthTest( true );
 
-    m_count = 0;
+    m_vertices.clear();
   }
 
   void DrawLine( VertexType v1, VertexType v2 )
   {
-    VertexType* mappedVertices;
+    if ( m_vertices.size() + 2 > m_maxVertices )
+    {
+      Flush();
+    }
 
-    Draw( OT_LINE_STRIP, false, nullptr, 0, 2, reinterpret_cast<void**>( &mappedVertices ) );
-
-    mappedVertices[0] = v1;
-    mappedVertices[1] = v2;
+    m_vertices.push_back( v1 );
+    m_vertices.push_back( v2 );
   }
 
   void DrawTriangle( VertexType v1, VertexType v2, VertexType v3 );
@@ -143,19 +124,6 @@ public:
 
   // void Draw( topology, uint32 count, VertexType* vertices );
   // void DrawIndexed( topology, uint32 indexCount, uint16* indices, uint32 vertexCount, VertexType* vertices );
-
-private:
-  // Internal, untyped drawing method.
-  void Draw( OperationType topology, bool isIndexed, uint16_t const* indices, size_t indexCount, size_t vertexCount,
-             void** ppMappedVertices )
-  {
-    std::size_t size = ( m_count + vertexCount ) * sizeof( VertexType );
-    if ( size > m_vertexBufferSize )
-      Flush();
-
-    *ppMappedVertices = m_scratchBuffer + m_count * sizeof( VertexType );
-    m_count += vertexCount;
-  }
 };
 
 } // namespace Nebulae
