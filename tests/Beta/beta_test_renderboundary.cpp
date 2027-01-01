@@ -35,10 +35,26 @@ const Calls AllowedCalls{
   { { "Overlay/OverlayRenderer.cpp", "EndScissorClipping" }, 1 },
 };
 
+/// A loop rather than a regex: MSVC's std::regex runs out of stack on long comments.
 std::string WithoutComments( const std::string& source )
 {
-  static const std::regex comment( R"(//[^\n]*|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)" );
-  return std::regex_replace( source, comment, " " );
+  std::string code;
+  for ( std::size_t i = 0; i < source.size(); )
+  {
+    const bool line = source.compare( i, 2, "//" ) == 0;
+    if ( line || source.compare( i, 2, "/*" ) == 0 )
+    {
+      const std::size_t end = source.find( line ? "\n" : "*/", i + 2 );
+      // A line comment keeps its newline; a block comment loses its closing mark.
+      i = end == std::string::npos ? source.size() : end + ( line ? 0 : 2 );
+      code += ' ';
+    }
+    else
+    {
+      code += source[i++];
+    }
+  }
+  return code;
 }
 
 void CountRenderingCalls( const std::string& file, const std::string& source, Calls& calls )
@@ -124,7 +140,12 @@ std::string Describe( const Calls& calls )
 
 TEST( RenderBoundary, TheScannerSeesDirectCallsAndSkipsComments )
 {
+  const std::string longComment =
+    "/*" + std::string( 100000, '*' ) + "\n renderer->SetDepthWrite( false ); */\n";
   Calls calls;
+  CountRenderingCalls( "x.cpp", longComment, calls );
+  EXPECT_TRUE( calls.empty() ) << Describe( calls );
+
   CountRenderingCalls( "x.cpp",
                        "m_renderDevice->Draw( 6, 0 );\n"
                        "renderer.SetUniformBinding( world, matrix );\n"
