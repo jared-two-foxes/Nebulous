@@ -21,15 +21,12 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 filegroup(
     name = "gui_assets",
     srcs = [
-        "Assets/default.png",
         "Assets/gui_complex_quad_vs.glsl",
         "Assets/gui_quad_fs.glsl",
         "Assets/gui_quad_vs.glsl",
         "Assets/fonts/consola.ttf",
         "Assets/fonts/consolab.ttf",
-        "Assets/fonts/consolai.ttf",
         "Assets/gradient.png",
-        "Assets/textures/menu_btn_play.png",
         "Assets/white.png",
     ],
     visibility = ["//Samples/GuiTest:__pkg__"],

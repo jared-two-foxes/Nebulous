@@ -196,7 +196,9 @@ bool FontRenderer::Init( File* is )
   // Create texture from buffer(s) and release buffer(s)
   for ( std::size_t i = 0; i < buffer_vec.size(); ++i )
   {
-    std::string name( m_font->FontName() );
+    // Textures are found by name, so each page of each size needs its own, or it would replace an earlier one.
+    const std::string name =
+      m_font->FontName() + "#" + std::to_string( m_font->PointSize() ) + "#" + std::to_string( i );
     Texture* texture = m_renderDevice->CreateTexture( name, false );
     texture->LoadFromMemory( (unsigned char*)( buffer_vec[i] ), 4 /*GL_UNSIGNED_BYTE*/, 2 /*GL_LUMINANCE_ALPHA*/,
                              buffer_sizes[i].x, buffer_sizes[i].y );
