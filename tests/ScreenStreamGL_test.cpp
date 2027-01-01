@@ -1,13 +1,19 @@
 /// @file ScreenStreamGL_test.cpp
-/// Draws overlay quads and a sprite batch on the real OpenGL 3 renderer and checks pixels. It needs a display: use
-/// xvfb-run.
+/// Draws overlay quads, a sprite batch and a compiled scene stream on the real OpenGL 3 renderer and checks pixels.
+/// It needs a display: use xvfb-run.
 
 #include "gtest/gtest.h"
 
 #include <Includes/RenderSystem_OGL.h>
+#include <Nebulae/Alpha/Buffer/HardwareBuffer.h>
+#include <Nebulae/Alpha/InputLayout/InputLayout.h>
+#include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
+#include <Nebulae/Alpha/Shaders/HardwareShader.h>
 #include <Nebulae/Alpha/Texture/SubTexture.h>
 #include <Nebulae/Alpha/Texture/Texture.h>
+#include <Nebulae/Beta/Material/Pass.h>
 #include <Nebulae/Beta/Overlay/OverlayRenderer.h>
+#include <Nebulae/Beta/RenderQueue/StreamCompiler.h>
 #include <Nebulae/Beta/SpriteBatch/SpriteBatch.h>
 #include <Nebulae/Common/FileSystem/DiskFileDevice.h>
 #include <Nebulae/Common/FileSystem/FileSystem.h>
@@ -101,6 +107,43 @@ TEST_F( ScreenStreamGL, OverlayRectangleCoversItsPixels )
   m_renderer->Clear();
   glFinish();
   ExpectColour( Blue, 200, 125 );
+}
+
+TEST_F( ScreenStreamGL, CompiledSceneStreamKeepsTheClearColour )
+{
+  HardwareShader* vertexShader = m_renderer->CreateShader( "batch_vs.glsl", VERTEX_SHADER );
+  HardwareShader* pixelShader = m_renderer->CreateShader( "batch_fs.glsl", PIXEL_SHADER );
+  ASSERT_TRUE( vertexShader && vertexShader->IsLoaded() && pixelShader && pixelShader->IsLoaded() );
+
+  Pass pass;
+  pass.SetVertexShader( vertexShader );
+  pass.SetPixelShader( pixelShader );
+
+  VertexDeceleration declaration( 1 );
+  declaration.AddElement( VET_FLOAT4, VES_POSITION, 0 );
+  float vertices[12] = {};
+
+  DrawItem item;
+  item.pass = &pass;
+  item.inputLayout = m_renderer->CreateInputLayout( "SceneLayout", &declaration, vertexShader );
+  item.geometry.m_vertexBuffer = m_renderer->CreateBuffer( "SceneBuffer", HBU_STATIC_WRITE_ONLY, sizeof( vertices ),
+                                                           HBB_VERTEX, vertices );
+  item.geometry.m_vertexDeceleration = &declaration;
+  item.geometry.m_vertexCount = 3;
+  ASSERT_TRUE( item.IsDrawable() );
+
+  RenderQueue queue;
+  queue.Add( item );
+  RenderStream stream;
+  StreamCompiler compiler;
+  compiler.Compile( queue, nullptr, stream );
+  m_renderer->ExecuteStream( stream );
+
+  m_renderer->Clear();
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  ExpectColour( Blue, 400, 300 );
 }
 
 TEST_F( ScreenStreamGL, SpriteBatchDrawsEveryTexture )

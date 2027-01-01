@@ -85,6 +85,7 @@ struct PacketSetRenderState
   bool blendingEnabled;
   bool depthTestEnabled;
   bool depthWriteDisabled; ///< Inverted so zero-initialised packets keep depth writes enabled.
+  bool applyClearColour;   ///< Set the clear colour below. Zero-initialised packets leave the application's alone.
   float clearColourR;
   float clearColourG;
   float clearColourB;

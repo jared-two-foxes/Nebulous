@@ -636,6 +636,7 @@ TEST_F( GLRenderStreamInterpreterTest, DispatchesSetGeometryAndSetRenderStatePac
     rsPacket.blendingEnabled = true;
     rsPacket.depthTestEnabled = false;
     rsPacket.depthWriteDisabled = true;
+    rsPacket.applyClearColour = true;
     rsPacket.clearColourR = 0.25f;
     rsPacket.clearColourG = 0.5f;
     rsPacket.clearColourB = 0.75f;
@@ -665,6 +666,20 @@ TEST_F( GLRenderStreamInterpreterTest, DispatchesSetGeometryAndSetRenderStatePac
     EXPECT_FLOAT_EQ( 0.75f, rs.lastClear[2] );
     EXPECT_FLOAT_EQ( 1.0f, rs.lastClear[3] );
   }
+}
+
+TEST_F( GLRenderStreamInterpreterTest, RenderStateLeavesTheClearColourUnlessAsked )
+{
+  RenderSystemOGLStreamSpy rs( nullptr, nullptr );
+  RenderStream stream;
+  PacketSetRenderState state = MakePacket<PacketSetRenderState>( PT_SetRenderState );
+  state.clearColourR = 1.0f;
+  stream.Write( state );
+
+  rs.ExecuteStream( stream );
+
+  EXPECT_EQ( 1, rs.setBlendCalls );
+  EXPECT_EQ( 0, rs.setClearCalls );
 }
 
 TEST_F( GLRenderStreamInterpreterTest, IndexedDrawPacketDispatchesToDrawIndexed )

@@ -198,6 +198,7 @@ std::optional<RenderStream> BuildCubeStream( CubeResources& res, const Angles& a
   state.header.type = PT_SetRenderState;
   state.blendingEnabled = false;
   state.depthTestEnabled = depthTest;
+  state.applyClearColour = true;
   state.clearColourA = 1.0f;
   written = stream.Write( state ) && written;
 
