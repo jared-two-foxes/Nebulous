@@ -425,6 +425,26 @@ TEST_F( ScreenStreamGL, DebugUtilDrawsItsLinesThroughTheCamera )
   ExpectColour( Blue, 400, 299 );
 }
 
+TEST_F( ScreenStreamGL, DebugLinesStayInPlaceAwayFromTheOriginPlane )
+{
+  DebugUtil debug( m_renderer );
+  debug.Init();
+  // The camera looks straight down z, so depth must not move a line on screen.
+  debug.AddLine( Vector4( -100, 0.5f, 200, 1 ), Vector4( 100, 0.5f, -200, 1 ), Vector4( 1, 0, 0, 1 ) );
+  debug.AddLine( Vector4( -100, 50.5f, -200, 1 ), Vector4( 100, 50.5f, -200, 1 ), Vector4( 0, 1, 0, 1 ) );
+
+  m_renderer->Clear();
+  debug.Draw( MakePixelCamera() );
+  glFinish();
+
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+  ExpectColour( Red, 310, 299 );
+  ExpectColour( Red, 490, 299 );
+  ExpectColour( Green, 310, 249 );
+  ExpectColour( Green, 490, 249 );
+  ExpectColour( Blue, 550, 299 );
+}
+
 TEST_F( ScreenStreamGL, DebugUtilHoldsAllOfItsLines )
 {
   DebugUtil debug( m_renderer );

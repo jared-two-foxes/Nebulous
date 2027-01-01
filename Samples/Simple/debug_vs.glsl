@@ -12,11 +12,8 @@ void main(void)
   // Make it a 4 value vector.
   vec4 vert = vec4( a_vertex, 1.0 );
 
-  // Generate the projection view world matrix
-  mat4 mvp = world * view * projection;
-
-  // Generate the vertex position
-  gl_Position = vert * mvp;
+  // The matrices are for column vectors, so they apply from the right: world first.
+  gl_Position = projection * view * world * vert;
 
   v_diffuse = a_diffuse;
 }
