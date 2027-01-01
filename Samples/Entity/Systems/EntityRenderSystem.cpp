@@ -2,13 +2,15 @@
 #include "EntityRenderSystem.h"
 #include "Entities/Boid.h"
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
+#include <Nebulae/Alpha/Texture/SubTexture.h>
+#include <Nebulae/Beta/Scene/SceneObject.h>
 #include <Nebulae/Beta/Application/Application.h>
 #include <Nebulae/Beta/Camera/Camera.h>
 #include <Nebulae/Beta/Material/Material.h>
 #include <Nebulae/Beta/SpriteAtlas/SpriteAtlas.h>
 #include <Nebulae/Beta/Scene/SceneGraph.h>
 #include <Nebulae/Beta/Scene/SceneNode.h>
-#include <Nebulae/Beta/Scene/SpriteAtlasUtils.h>
+#include <Nebulae/Beta/Scene/SpriteDrawable.h>
 #include <Nebulae/Beta/SpriteAtlas/SpriteAtlasManager.h>
 
 using namespace Nebulae;
@@ -128,7 +130,10 @@ void EntityRenderSystem::Render( const std::vector<Entity*>& entities )
       actor->node->SetVisible( true );
 
       auto* atlas = m_atlasManager->GetByName( "boid.atlas" );
-      SpriteAtlasUtils::AttachFrameToNode( m_renderer, m_material.get(), actor->node, atlas, "module0" );
+      // Init() checked that the atlas has this frame.
+      SceneObject* object = actor->node->CreateObject( m_material.get() );
+      const auto sprite = SpriteDrawable::Prepare( *m_renderer, *m_material, *object );
+      SpriteDrawable::UpdateFrame( *sprite, *atlas->FindModuleSubTexture( "module0" ), SAF_NONE );
 
       m_actors.push_back( actor );
     }

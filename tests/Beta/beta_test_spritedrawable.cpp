@@ -9,7 +9,8 @@
 #include <Nebulae/Beta/Material/Material.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
-#include <Nebulae/Beta/Scene/SpriteAtlasUtils.h>
+#include <Nebulae/Beta/Scene/SpriteDrawable.h>
+#include <Nebulae/Beta/SpriteAtlas/PixelCollision.h>
 #include <Nebulae/Beta/SpriteAtlas/SpriteAtlas.h>
 
 #include <Mock/MockRenderSystem.h>
@@ -43,7 +44,7 @@ public:
   bool Unload() override { return true; }
 };
 
-class SpriteAtlasUtilsFixture : public ::testing::Test
+class SpriteDrawableFixture : public ::testing::Test
 {
 protected:
   std::shared_ptr<FileSystem> fileSystem;
@@ -59,9 +60,16 @@ protected:
     ASSERT_TRUE( device->Initiate() );
   }
 };
+// Shows the named atlas frame on the object, the way a caller of SpriteDrawable does.
+void ShowFrame( RenderSystem& renderer, Material& material, SceneObject& object, SpriteAtlas& atlas,
+                const std::string& frame, int flags = SAF_NONE )
+{
+  const auto state = SpriteDrawable::Prepare( renderer, material, object );
+  SpriteDrawable::UpdateFrame( *state, *atlas.FindModuleSubTexture( frame ), flags );
+}
 } // namespace
 
-TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedUpdates )
+TEST_F( SpriteDrawableFixture, RegistersOneProviderForRepeatedFrameUpdates )
 {
   // Register the texture with the renderer so SpriteAtlas::Load() can find it.
   // false prevents an attempt to load an actual image file.
@@ -76,7 +84,7 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
   const bool loaded = atlas.Load( stream.get() );
   ASSERT_TRUE( loaded );
 
-  // Establish fixture validity before testing SetSpriteFrame().
+  // Establish fixture validity before testing showing frames.
   ASSERT_NE( nullptr, atlas.FindModuleSubTexture( "frame_a" ) );
   ASSERT_NE( nullptr, atlas.FindModuleSubTexture( "frame_b" ) );
 
@@ -90,7 +98,7 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
   SceneObject object( nullptr );
   object.AddSlot( &material );
 
-  SpriteAtlasUtils::SetSpriteFrame( device, &material, &object, &atlas, "frame_a" );
+  ShowFrame( *device, material, object, atlas, "frame_a" );
 
   ASSERT_EQ( std::size_t( 1 ), object.GetSlot( 0 ).providers.size() );
   ASSERT_EQ( "sprite_frame", object.GetSlot( 0 ).providers.front().first );
@@ -108,7 +116,7 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
   UniformProvider firstProvider = object.GetSlot( 0 ).providers.front().second;
 
   const auto prepared = SpriteDrawable::Prepare( *device, material, object );
-  SpriteAtlasUtils::SetSpriteFrame( device, &material, &object, &atlas, "frame_b" );
+  ShowFrame( *device, material, object, atlas, "frame_b" );
 
   ASSERT_EQ( std::size_t( 1 ), object.GetSlot( 0 ).providers.size() );
   EXPECT_EQ( "sprite_frame", object.GetSlot( 0 ).providers.front().first );
@@ -201,7 +209,7 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
   {
     SCOPED_TRACE( testCase.flags );
 
-    SpriteAtlasUtils::SetSpriteFrame( device, &material, &object, &atlas, "frame_b", testCase.flags );
+    ShowFrame( *device, material, object, atlas, "frame_b", testCase.flags );
 
     UniformBinder flippedBinder;
     firstProvider( flippedBinder );
@@ -252,4 +260,20 @@ TEST_F( SpriteAtlasUtilsFixture, SetSpriteFrame_RegistersOneProviderForRepeatedU
   Vector2 updatedSize;
   std::memcpy( &updatedSize, payload.data(), sizeof( updatedSize ) );
   EXPECT_EQ( Vector2( 32, 32 ), updatedSize );
+}
+
+TEST_F( SpriteDrawableFixture, PixelCollisionNeedsVisiblePixelsInBothImages )
+{
+  Texture* texture = device->CreateTexture( "collision_texture", false );
+  ASSERT_NE( nullptr, texture );
+  texture->SetImpl( new TestTextureImpl( "collision_texture", 187, 63 ) );
+  std::unique_ptr<File> stream( fileSystem->Open( "disk", "white.png" ) );
+  ASSERT_NE( nullptr, stream.get() );
+  texture->Load( stream.get() );
+
+  SubTexture opaque( texture, 0.0f, 0.0f, 0.1f, 0.1f );
+  SubTexture outside( texture, 2.0f, 2.0f, 2.1f, 2.1f );
+
+  EXPECT_TRUE( CheckForPixelCollision( opaque, SAF_NONE, opaque, SAF_FLIPX | SAF_FLIPY ) );
+  EXPECT_FALSE( CheckForPixelCollision( opaque, SAF_NONE, outside, SAF_NONE ) );
 }
