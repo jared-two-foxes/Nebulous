@@ -22,6 +22,9 @@ filegroup(
     name = "gui_assets",
     srcs = [
         "Assets/default.png",
+        "Assets/gui_complex_quad_vs.glsl",
+        "Assets/gui_quad_fs.glsl",
+        "Assets/gui_quad_vs.glsl",
         "Assets/fonts/consola.ttf",
         "Assets/fonts/consolab.ttf",
         "Assets/fonts/consolai.ttf",

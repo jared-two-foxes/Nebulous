@@ -111,29 +111,46 @@ void SpriteBatch::AddQuad( GlyphState* state, std::size_t count )
     float x2 = x1 + w;
     float y2 = y1 + h;
 
-    Vector2 minCoord = state[i].sub_texture->GetMinCoord();
-    Vector2 maxCoord = state[i].sub_texture->GetMaxCoord();
-
-    float tx1 = minCoord.x;
-    float ty1 = minCoord.y;
-    float tx2 = maxCoord.x;
-    float ty2 = maxCoord.y;
-
     const Point lower( static_cast<int>( x1 ), static_cast<int>( y1 ) ); // float-to-int, pixel coordinates
     const Point upper( static_cast<int>( x2 ), static_cast<int>( y2 ) ); // float-to-int, pixel coordinates
 
-    Run& run = FindRun( state[i].sub_texture->GetTexture(), lower, upper );
-    const auto addVertex = [&]( int x, int y, float u, float v )
-    {
-      run.vertices.emplace_back( Point( x, y ), state[i].depth, state[i].colour, Vector4( u, v, 0, 0 ) );
-    };
-    addVertex( lower.x, lower.y, tx1, ty1 );
-    addVertex( upper.x, lower.y, tx2, ty1 );
-    addVertex( lower.x, upper.y, tx1, ty2 );
-    addVertex( upper.x, lower.y, tx2, ty1 );
-    addVertex( upper.x, upper.y, tx2, ty2 );
-    addVertex( lower.x, upper.y, tx1, ty2 );
+    const SubTexture& sprite = *state[i].sub_texture;
+    AddVertices( { lower, Point( upper.x, lower.y ), Point( lower.x, upper.y ), upper }, state[i].colour,
+                 sprite.GetTexture(), sprite.GetMinCoord(), sprite.GetMaxCoord(), state[i].depth );
   }
+}
+
+void SpriteBatch::AddQuad( const std::array<Point, 4>& corners, const Colour& colour, const Texture* texture,
+                           const Vector2& minCoord, const Vector2& maxCoord )
+{
+  const int windowHeight = m_renderDevice->GetWindow()->GetHeight();
+  const auto flip = [&]( const Point& point ) { return Point( point.x, windowHeight - point.y ); };
+
+  // The corners arrive from the top: upper left, upper right, lower left, lower right.
+  AddVertices( { flip( corners[2] ), flip( corners[3] ), flip( corners[0] ), flip( corners[1] ) }, colour, texture,
+               minCoord, maxCoord, 0.0f );
+}
+
+void SpriteBatch::AddVertices( const std::array<Point, 4>& corners, const Colour& colour, const Texture* texture,
+                               const Vector2& minCoord, const Vector2& maxCoord, Real depth )
+{
+  Point lower = corners[0];
+  Point upper = corners[0];
+  for ( const Point& corner : corners )
+  {
+    lower = Point( std::min( lower.x, corner.x ), std::min( lower.y, corner.y ) );
+    upper = Point( std::max( upper.x, corner.x ), std::max( upper.y, corner.y ) );
+  }
+
+  Run& run = FindRun( texture, lower, upper );
+  const auto addVertex = [&]( int corner, float u, float v )
+  { run.vertices.emplace_back( corners[corner], depth, colour, Vector4( u, v, 0, 0 ) ); };
+  addVertex( 0, minCoord.x, minCoord.y );
+  addVertex( 1, maxCoord.x, minCoord.y );
+  addVertex( 2, minCoord.x, maxCoord.y );
+  addVertex( 1, maxCoord.x, minCoord.y );
+  addVertex( 3, maxCoord.x, maxCoord.y );
+  addVertex( 2, minCoord.x, maxCoord.y );
 }
 
 SpriteBatch::Run& SpriteBatch::FindRun( const Texture* texture, const Point& lower, const Point& upper )

@@ -66,6 +66,11 @@ void GuiSampleState::SetupInternalSystems( StateStack* caller )
     return;
   }
   m_renderer = new WidgetRenderer( caller->GetPlatform()->GetFileSystem(), m_batcher.get(), m_pRenderSystem );
+  if ( !m_renderer->Init() )
+  {
+    NE_LOG_ERROR( "GuiTest", "Could not initialize the widget renderer" );
+    caller->GetPlatform()->Exit( 1 );
+  }
 }
 
 void GuiSampleState::SetupGuiComponents( StateStack* caller )
@@ -123,6 +128,22 @@ void GuiSampleState::SetupGuiComponents( StateStack* caller )
   }
 
   m_pGuiManager->Register( pWidget );
+
+  // Buttons with no graphic are drawn as bevelled rectangles. The second one sits in front of a textured button.
+  const auto addPlainButton = [&]( int x, int y, int w, int h )
+  {
+    ButtonControl* pButton =
+      factory->CreateButton( x, y, w, h, "", std::shared_ptr<Font>(), Colour( 0, 120, 0, 255 ) );
+    m_pGuiManager->Register( pButton );
+  };
+  addPlainButton( 40, 440, 200, 100 );
+  {
+    ButtonControl* pButton = factory->CreateButton( 320, 420, 220, 100, "", std::shared_ptr<Font>(), CLR_WHITE );
+    pButton->SetUnpressedGraphic( *pHighScoreSubTexture );
+    pButton->SetPressedGraphic( *pAboutSubTexture );
+    m_pGuiManager->Register( pButton );
+  }
+  addPlainButton( 420, 450, 180, 110 );
 
 
   //
