@@ -84,7 +84,8 @@ void WidgetRenderer::Render( const std::list<Widget*>& widgets )
   m_renderDevice->SetBlendingState( true );
   m_renderDevice->SetDepthTest( false );
 
-  for ( std::list<Widget*>::const_iterator it = widgets.begin(); it != widgets.end(); ++it )
+  // The list runs from front to back, so draw it in reverse to leave the front widget on top.
+  for ( auto it = widgets.rbegin(); it != widgets.rend(); ++it )
   {
     RenderWidget( *( *it ) );
   }

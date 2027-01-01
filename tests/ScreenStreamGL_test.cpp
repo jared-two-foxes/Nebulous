@@ -127,4 +127,28 @@ TEST_F( ScreenStreamGL, SpriteBatchDrawsEveryTexture )
   ExpectColour( Blue, 300, 225 );
 }
 
+TEST_F( ScreenStreamGL, SpriteBatchStacksOverlappingTexturesInCallOrder )
+{
+  SpriteBatch batcher( m_renderer );
+  ASSERT_TRUE( batcher.Init() );
+  Texture* white = m_renderer->CreateTexture( "white.png" );
+  Texture* gradient = m_renderer->CreateTexture( "gradient.png" );
+  ASSERT_TRUE( white && gradient );
+  const SubTexture whiteSprite( white );
+  const SubTexture gradientSprite( gradient );
+  m_renderer->Clear();
+
+  // A black tint makes the gradient draw black. The two stacks use the textures in opposite orders.
+  batcher.AddQuad( Point( 100, 100 ), Point( 200, 200 ), Colour( 255, 0, 0, 255 ), &whiteSprite );
+  batcher.AddQuad( Point( 100, 100 ), Point( 200, 200 ), Colour( 0, 0, 0, 255 ), &gradientSprite );
+  batcher.AddQuad( Point( 300, 100 ), Point( 400, 200 ), Colour( 0, 0, 0, 255 ), &gradientSprite );
+  batcher.AddQuad( Point( 300, 100 ), Point( 400, 200 ), Colour( 0, 255, 0, 255 ), &whiteSprite );
+  batcher.Draw();
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  ExpectColour( Rgb{ 0, 0, 0 }, 150, 150 );
+  ExpectColour( Green, 350, 150 );
+}
+
 } // namespace

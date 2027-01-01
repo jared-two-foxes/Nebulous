@@ -5,6 +5,8 @@
 
 #include <Nebulae/Alpha/RenderStream/RenderStream.h>
 
+#include <vector>
+
 namespace Nebulae
 {
 class HardwareBuffer;
@@ -42,10 +44,9 @@ struct GlyphState
   }
 };
 
+/// Batches textured quads. Where quads overlap, they are drawn in the order they were added. Quads that share a
+/// texture are submitted together when that cannot change the picture.
 class SpriteBatch
-///
-///
-///
 {
 public:
 #define MAX_VERTICES_PER_BUFFER 2048
@@ -74,36 +75,20 @@ public:
     Vector4 textureCoordinates;
   };
 
-  struct VertexArray
-  /// This needs to be a linked list of VertexList.
-  {
-    std::array<QuadVertex, MAX_VERTICES_PER_BUFFER> vertices;
-    std::size_t currentIndex{ 0 };
-    int32 remaining{ MAX_VERTICES_PER_BUFFER };
-
-    void Clear()
-    {
-      currentIndex = 0;
-      remaining = MAX_VERTICES_PER_BUFFER;
-    }
-    const std::size_t GetUsed() const { return currentIndex; }
-
-    void AddVertex( const QuadVertex& vertex )
-    {
-      memcpy( &vertices[currentIndex++], &vertex, sizeof( QuadVertex ) );
-      --remaining;
-    }
-
-    void AddVertex( QuadVertex&& vertex )
-    {
-      vertices[currentIndex++] = std::move( vertex );
-      --remaining;
-    }
-  };
-
 private:
   typedef std::shared_ptr<RenderSystem> RenderSystemPtr;
-  typedef std::unordered_map<Nebulae::Texture*, VertexArray> QuadMap;
+
+  /// Vertices that share a texture and are submitted by one draw.
+  struct Run
+  {
+    const Texture* texture;
+    std::vector<QuadVertex> vertices;
+    Point lower; ///< Smallest corner of the area covered by the quads.
+    Point upper; ///< Largest corner of that area.
+  };
+
+  /// Returns the run that a quad covering lower to upper can join without changing what is drawn on top of what.
+  Run& FindRun( const Texture* texture, const Point& lower, const Point& upper );
 
 private:
   RenderSystemPtr m_renderDevice;
@@ -111,7 +96,7 @@ private:
   HardwareBuffer* m_buffer{ nullptr };
   InputLayout* m_inputLayout{ nullptr };
   RenderStream m_stream; ///< Reused for each draw.
-  QuadMap m_quads;
+  std::vector<Run> m_runs; ///< In draw order.
 
 public:
   SpriteBatch( const RenderSystemPtr& m_renderSystem ); //< This should take the window not the device?
