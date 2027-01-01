@@ -3,11 +3,9 @@
 
 #include <algorithm>
 
-#include <Nebulae/Alpha/Alpha.h>
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 
 #include <Nebulae/Beta/RenderQueue/RenderQueue.h>
-#include <Nebulae/Beta/Scene/ConstantBuffers.h>
 #include <Nebulae/Beta/Scene/SceneNode.h>
 #include <Nebulae/Beta/Scene/SceneObject.h>
 #include <Nebulae/Beta/RenderQueue/StreamCompiler.h>
@@ -18,7 +16,6 @@ using namespace Nebulae;
 // constructor
 SceneGraph::SceneGraph( RenderSystemPtr pRenderSystem )
   : m_pRenderSystem( pRenderSystem ),
-    m_pCameraInProgress( nullptr ),
     m_RootSceneNode( nullptr ),
     m_nextDrawItemSourceId( 0 )
 {
