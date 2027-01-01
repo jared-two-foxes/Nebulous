@@ -337,6 +337,57 @@ TEST_F( ScreenStreamGL, WidgetRendererClipsTheChildrenOfAListBox )
   ExpectColour( Blue, 450, 360 );
 }
 
+TEST_F( ScreenStreamGL, CentredAndBottomAlignedTextStaysInItsBox )
+{
+  SpriteBatch batcher( m_renderer );
+  ASSERT_TRUE( batcher.Init() );
+  GuiManager gui( m_platform->GetFileSystem(), m_renderer );
+  WidgetRenderer widgets( m_platform->GetFileSystem(), &batcher, m_renderer );
+  ASSERT_TRUE( widgets.Init() );
+  const std::shared_ptr<Font> font = gui.GetFont( "fonts/consola.ttf", 24 );
+  ASSERT_TRUE( font );
+
+  const WidgetFactory factory;
+  const std::unique_ptr<TextControl> bottom( factory.CreateTextControl(
+    100, 100, 100, 40, "MM", font, CLR_WHITE, FORMAT_LEFT | FORMAT_BOTTOM ) );
+  const std::unique_ptr<TextControl> centred( factory.CreateTextControl(
+    300, 100, 100, 100, "MM", font, CLR_WHITE, FORMAT_LEFT | FORMAT_VCENTER ) );
+  gui.Register( bottom.get() );
+  gui.Register( centred.get() );
+
+  m_renderer->Clear();
+  widgets.Render( gui.GetRegisteredWidgets() );
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+
+  // The first and last rows of pixels the text reaches in a column of the screen.
+  const auto textRows = [&]( int left, int right )
+  {
+    std::pair<int, int> rows{ -1, -1 };
+    for ( int y = 0; y < 300; ++y )
+    {
+      for ( int x = left; x < right; ++x )
+      {
+        if ( ReadColour( x, y )[0] > 60 )
+        {
+          rows.first = rows.first < 0 ? y : rows.first;
+          rows.second = y;
+          break;
+        }
+      }
+    }
+    return rows;
+  };
+
+  const auto atBottom = textRows( 100, 200 );
+  EXPECT_GE( atBottom.first, 100 );
+  EXPECT_LT( atBottom.second, 140 );
+  EXPECT_GT( atBottom.second, 125 ) << "bottom-aligned text reaches the lower part of its box";
+
+  const auto inMiddle = textRows( 300, 400 );
+  EXPECT_NEAR( 150, ( inMiddle.first + inMiddle.second ) / 2, 5 );
+}
+
 TEST_F( ScreenStreamGL, CompiledSceneStreamKeepsTheClearColour )
 {
   HardwareShader* vertexShader = m_renderer->CreateShader( "batch_vs.glsl", VERTEX_SHADER );
