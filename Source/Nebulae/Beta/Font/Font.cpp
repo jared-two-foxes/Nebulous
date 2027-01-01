@@ -273,6 +273,11 @@ std::pair<std::size_t, CPSize> Nebulae::LinePositionOf( CPSize index, const std:
   std::pair<std::size_t, CPSize> retval( std::numeric_limits<std::size_t>::max(), INVALID_CP_SIZE );
   for ( std::size_t i = 0; i < line_data.size(); ++i )
   {
+    // A line with nothing on it, such as a blank one, has no position to offer.
+    if ( line_data[i].char_data.empty() )
+    {
+      continue;
+    }
     if ( line_data[i].char_data.front().code_point_index <= index &&
          index <= line_data[i].char_data.back().code_point_index )
     {
@@ -625,7 +630,8 @@ Nebulae::Point Font::DetermineLinesImpl( const std::string& text, Flags<TextForm
 
     original_string_offset += elem->StringSize();
 
-    if ( i < n )
+    // Another line follows between elements, and after a newline that ends the text.
+    if ( i + 1 < n || ( !text.empty() && text.back() == '\n' ) )
     {
       line_data.push_back( LineData() );
       SetJustification( last_line_of_curr_just, line_data.back(), orig_just,

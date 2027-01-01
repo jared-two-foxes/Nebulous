@@ -39,9 +39,6 @@ protected:
     Flags<TextFormat> format = FORMAT_LEFT | FORMAT_TOP | wrap;
     std::vector<Font::LineData> lines;
     font->DetermineLines( text, format, width, lines );
-    // The layout ends with an empty line, whether or not anything wrapped.
-    EXPECT_TRUE( !lines.empty() && lines.back().Empty() );
-    lines.pop_back();
     return lines;
   }
 
@@ -130,6 +127,53 @@ TEST_F( TextWrapFixture, ATextControlWrapsToItsWidth )
     EXPECT_LE( line.Width(), 200 );
     EXPECT_EQ( ALIGN_RIGHT, line.justification );
   }
+}
+
+TEST_F( TextWrapFixture, OnlyANewlineAtTheEndAddsAnEmptyLine )
+{
+  EXPECT_EQ( 1u, Lines( "abc", 100000 ).size() );
+  EXPECT_EQ( font->Height(), font->TextExtent( "abc" ).y );
+
+  const auto ended = Lines( "abc\n", 100000 );
+  ASSERT_EQ( 2u, ended.size() );
+  EXPECT_TRUE( ended[1].Empty() );
+  EXPECT_EQ( font->Lineskip() + font->Height(), font->TextExtent( "abc\n" ).y );
+
+  const auto gap = Lines( "a\n\nb", 100000 );
+  ASSERT_EQ( 3u, gap.size() );
+  EXPECT_TRUE( gap[1].Empty() );
+
+  const auto nothing = Lines( "", 100000 );
+  ASSERT_EQ( 1u, nothing.size() );
+  EXPECT_TRUE( nothing[0].Empty() );
+  EXPECT_EQ( 0, font->TextExtent( "" ).y );
+}
+
+TEST_F( TextWrapFixture, PositionLookupsCopeWithEmptyLinesAndTheEndOfTheText )
+{
+  const auto lines = Lines( "ab\n\ncd\n", 100000 );
+
+  EXPECT_EQ( 2u, LinePositionOf( CPSize( 2 ), lines ).first );
+  EXPECT_GE( LinePositionOf( CPSize( 4 ), lines ).first, lines.size() );
+  EXPECT_EQ( 6u, Value( StringIndexOf( lines.size(), CP0, lines ) ) );
+  EXPECT_EQ( 4u, Value( CodePointIndexOf( lines.size(), CP0, lines ) ) );
+
+  const auto nothing = Lines( "", 100000 );
+  EXPECT_GE( LinePositionOf( CP0, nothing ).first, nothing.size() );
+  EXPECT_EQ( 0u, Value( StringIndexOf( 0, CP0, nothing ) ) );
+  EXPECT_EQ( 0u, Value( CodePointIndexOf( 0, CP0, nothing ) ) );
+}
+
+TEST_F( TextWrapFixture, TextCanBeInsertedAtTheEndOfATextControl )
+{
+  const WidgetFactory factory;
+  const std::unique_ptr<TextControl> control(
+    factory.CreateTextControl( 0, 0, "ab", font, CLR_WHITE, FORMAT_LEFT | FORMAT_TOP ) );
+  EXPECT_EQ( font->Height(), control->GetLowerRight().y - control->GetUpperLeft().y );
+
+  control->Insert( control->Length(), "cd" );
+
+  EXPECT_EQ( "abcd", control->GetText() );
 }
 
 } // namespace
