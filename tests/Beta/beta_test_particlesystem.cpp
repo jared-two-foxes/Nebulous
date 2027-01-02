@@ -116,6 +116,33 @@ std::size_t CountPackets( const RenderStream& stream, PacketType type )
   return count;
 }
 
+/// Returns the value of each "world" uniform in the stream, in draw order.
+std::vector<Matrix4> WorldMatrices( const RenderStream& stream )
+{
+  const auto location = ParticleSchema().at( "world" ).logicalIndex;
+  std::vector<Matrix4> worlds;
+  for ( std::size_t offset = 0; offset < stream.Size(); )
+  {
+    PacketHeader header;
+    std::memcpy( &header, stream.Data() + offset, sizeof( header ) );
+    if ( header.size == 0 )
+      break;
+    if ( header.type == PT_SetUniform )
+    {
+      PacketSetUniform packet;
+      std::memcpy( &packet, stream.Data() + offset, sizeof( packet ) );
+      if ( static_cast<std::size_t>( packet.write.gpuLocation ) == location )
+      {
+        Matrix4 world;
+        std::memcpy( &world, stream.Data() + offset + sizeof( packet ), sizeof( world ) );
+        worlds.push_back( world );
+      }
+    }
+    offset += header.size;
+  }
+  return worlds;
+}
+
 class ParticleSystemTest : public ::testing::Test
 {
 protected:
@@ -378,6 +405,55 @@ TEST_F( ParticleSystemTest, EmitsFarthestParticlesFirst )
   ASSERT_EQ( 2u, group->m_particles.size() );
   EXPECT_EQ( farParticle, group->m_particles[0] );
   EXPECT_EQ( nearParticle, group->m_particles[1] );
+}
+
+TEST_F( ParticleSystemTest, EachViewKeepsItsOwnWorldMatricesWhenBothEmitBeforeEitherCompiles )
+{
+  ParticleSystem system( fileSystem, renderer, nullptr );
+  ParticleGroup* group = system.CreateGroup( "group.json" );
+  ASSERT_NE( nullptr, group );
+  Particle* first = group->SpawnParticle();
+  Particle* second = group->SpawnParticle();
+  ASSERT_NE( nullptr, first );
+  ASSERT_NE( nullptr, second );
+  first->m_position = Vector4( -5.0f, 0.0f, -1.0f, 1.0f );
+  second->m_position = Vector4( -1.0f, 0.0f, -5.0f, 1.0f );
+
+  // The cameras face different ways, so each turns the particles differently and draws them in the other order.
+  Camera front;
+  front.SetPosition( Vector4( 0.0f, 0.0f, 0.0f, 1.0f ) );
+  front.SetLookAt( Vector4( 0.0f, 0.0f, -1.0f, 1.0f ) );
+  Camera side;
+  side.SetPosition( Vector4( 0.0f, 0.0f, 0.0f, 1.0f ) );
+  side.SetLookAt( Vector4( -1.0f, 0.0f, 0.0f, 1.0f ) );
+
+  StreamCompiler compiler;
+  const auto worldsOnTheirOwn = [&]( const Camera& camera )
+  {
+    DrawItemList items;
+    group->EmitDrawItems( items, &camera );
+    RenderStream stream;
+    compiler.Compile( items, &camera, stream );
+    return WorldMatrices( stream );
+  };
+  const std::vector<Matrix4> frontAlone = worldsOnTheirOwn( front );
+  const std::vector<Matrix4> sideAlone = worldsOnTheirOwn( side );
+  ASSERT_EQ( 2u, frontAlone.size() );
+  ASSERT_EQ( 2u, sideAlone.size() );
+  EXPECT_NE( frontAlone[0], sideAlone[0] );
+  EXPECT_NE( frontAlone[0], sideAlone[1] );
+
+  DrawItemList frontItems;
+  DrawItemList sideItems;
+  group->EmitDrawItems( frontItems, &front );
+  group->EmitDrawItems( sideItems, &side );
+  RenderStream frontStream;
+  RenderStream sideStream;
+  compiler.Compile( frontItems, &front, frontStream );
+  compiler.Compile( sideItems, &side, sideStream );
+
+  EXPECT_EQ( frontAlone, WorldMatrices( frontStream ) );
+  EXPECT_EQ( sideAlone, WorldMatrices( sideStream ) );
 }
 
 TEST_F( ParticleSystemTest, SceneGraphCompilesParticlesInTheSameFrameList )
