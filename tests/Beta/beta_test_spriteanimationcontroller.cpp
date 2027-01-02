@@ -476,6 +476,127 @@ TEST_F( SpriteAnimationControllerFixture, CrossAtlasFramesRebindTextureThroughTh
   ExpectBindings( original, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
   ExpectFrameInStream( *geometry, layout, { 32, 32 }, { 0, 0 }, { 0.5f, 0.5f }, texture );
 }
+TEST_F( SpriteAnimationControllerFixture, KeepsTheNodesWorldTransformAsTheFrameAdvances )
+{
+  Texture* altTexture = device->CreateTexture( "atlas_texture_alt", false );
+  ASSERT_NE( nullptr, altTexture );
+  altTexture->SetImpl( new AtlasTextureImpl( "atlas_texture_alt" ) );
+  SpriteAtlas altAtlas{ "test_atlas_alt", device };
+  std::unique_ptr<File> file( files->Open( "disk", "spriteatlas_test_alt.json" ) );
+  ASSERT_NE( nullptr, file );
+  ASSERT_TRUE( altAtlas.Load( file.get() ) );
+
+  // The fixture's schema covers the frame alone, so add the transform to it.
+  Pass* pass = material.GetPass( 0 );
+  UniformDefinitionMap schema = pass->GetUniformSchema();
+  schema["world"].logicalIndex = 5;
+  schema["world"].type = UT_MATRIX_4X4;
+  pass->SetUniformSchema( schema );
+
+  SpriteAnimation animation( "cross_atlas", {} );
+  AddFrame( animation, "frame_a" );
+  SpriteAnimationFixtureAccess::AddFrame( animation, altAtlas, "frame_c" );
+
+  SceneNode* parent = scene.GetRootSceneNode()->CreateChild( "parent" );
+  parent->SetPosition( Vector4( 10, 20, 0, 1 ) );
+  SceneNode* node = parent->CreateChild( "sprite" );
+  node->SetPosition( Vector4( 1, 2, 3, 1 ) );
+  node->SetScale( Vector4( 2, 4, 1, 0 ) );
+  const Matrix4 expectedWorld =
+    MatrixMakeTranslation( 10, 20, 0 ) * MatrixMakeTranslation( 1, 2, 3 ) * MatrixMakeScale( 2, 4, 1 );
+
+  SpriteAnimationController controller( device, &material, node );
+  controller.SetPlaybackSpeed( 0.25f );
+  controller.Play( &animation );
+
+  struct Drawn
+  {
+    Vector2 size, minUv, maxUv;
+    Matrix4 world;
+    const Texture* texture = nullptr;
+    int draws = 0;
+    int worlds = 0;
+  };
+  const auto render = [&]()
+  {
+    Drawn drawn;
+    EXPECT_CALL( *device, ExecuteStream( _ ) )
+      .WillOnce(
+        [&]( const RenderStream& stream )
+        {
+          for ( std::size_t offset = 0; offset < stream.Size(); )
+          {
+            const auto* data = stream.Data() + offset;
+            PacketHeader header;
+            std::memcpy( &header, data, sizeof( header ) );
+            ASSERT_GE( header.size, sizeof( header ) );
+            if ( header.type == PT_SetUniform )
+            {
+              PacketSetUniform packet;
+              std::memcpy( &packet, data, sizeof( packet ) );
+              const auto* payload = data + sizeof( packet );
+              switch ( packet.write.gpuLocation )
+              {
+              case 0: std::memcpy( &drawn.size, payload, sizeof( drawn.size ) ); break;
+              case 2: std::memcpy( &drawn.minUv, payload, sizeof( drawn.minUv ) ); break;
+              case 3: std::memcpy( &drawn.maxUv, payload, sizeof( drawn.maxUv ) ); break;
+              case 5:
+                std::memcpy( &drawn.world, payload, sizeof( drawn.world ) );
+                ++drawn.worlds;
+                break;
+              default: break;
+              }
+            }
+            else if ( header.type == PT_SetSampler )
+            {
+              PacketSetSampler packet;
+              std::memcpy( &packet, data, sizeof( packet ) );
+              drawn.texture = packet.write.tex;
+            }
+            else if ( header.type == PT_Draw )
+            {
+              ++drawn.draws;
+            }
+            offset += header.size;
+          }
+        } );
+    scene.Render( nullptr );
+    return drawn;
+  };
+
+  auto* object = node->FindSubObject( &material );
+  ASSERT_NE( nullptr, object );
+  const auto& slot = object->GetSlot( 0 );
+  ASSERT_EQ( 1u, slot.providers.size() );
+  const auto* provider = &slot.providers.front();
+
+  const Drawn first = render();
+  EXPECT_EQ( 1, first.draws );
+  EXPECT_EQ( 1, first.worlds );
+  EXPECT_EQ( expectedWorld, first.world );
+  EXPECT_EQ( Vector2( 32, 32 ), first.size );
+  EXPECT_EQ( Vector2( 0, 0 ), first.minUv );
+  EXPECT_EQ( Vector2( 0.5f, 0.5f ), first.maxUv );
+  EXPECT_EQ( texture, first.texture );
+
+  controller.Update( 0.375f );
+  ASSERT_EQ( animation.GetFrame( 1 ), controller.GetCurrentFrame() );
+
+  const Drawn second = render();
+  EXPECT_EQ( 1, second.draws );
+  EXPECT_EQ( 1, second.worlds );
+  EXPECT_EQ( expectedWorld, second.world );
+  EXPECT_EQ( Vector2( 16, 16 ), second.size );
+  EXPECT_EQ( Vector2( 0, 0.75f ), second.minUv );
+  EXPECT_EQ( Vector2( 0.25f, 1 ), second.maxUv );
+  EXPECT_EQ( altTexture, second.texture );
+
+  ASSERT_EQ( object, node->FindSubObject( &material ) );
+  ASSERT_EQ( 1u, slot.providers.size() );
+  EXPECT_EQ( provider, &slot.providers.front() );
+  EXPECT_EQ( "sprite_frame", provider->first );
+}
+
 TEST_F( SpriteAnimationControllerFixture, ReplaysOwnTheirGeometryAndShareTheDeclarationAndLayout )
 {
   SpriteAnimation first( "first", {} ), second( "second", {} );
