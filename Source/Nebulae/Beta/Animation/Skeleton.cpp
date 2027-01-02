@@ -1,63 +1,91 @@
 #include "Skeleton.h"
 
-namespace Nebulae
-{
-// constructor
-Skeleton::Skeleton() {}
+using namespace Nebulae;
 
-// destructor
-Skeleton::~Skeleton() {}
 
-// setReferencePose
-void Skeleton::setReferencePose( Transform* pReferencePose, int iBoneCount )
+Matrix4 Nebulae::ToMatrix( const JointPose& pose )
 {
-  // m_ReferencePose.initializeFromBuffer( pReferencePose, iBoneCount*sizeof(Transform), iBoneCount );
+  const Vector4& q = pose.rotation.m_vec;
+  const Vector4& s = pose.scale;
+  const Vector4& t = pose.translation;
+  return Matrix4( ( 1 - 2 * ( q.y * q.y + q.z * q.z ) ) * s.x, 2 * ( q.x * q.y - q.z * q.w ) * s.y,
+                  2 * ( q.x * q.z + q.y * q.w ) * s.z, t.x, //
+                  2 * ( q.x * q.y + q.z * q.w ) * s.x, ( 1 - 2 * ( q.x * q.x + q.z * q.z ) ) * s.y,
+                  2 * ( q.y * q.z - q.x * q.w ) * s.z, t.y, //
+                  2 * ( q.x * q.z - q.y * q.w ) * s.x, 2 * ( q.y * q.z + q.x * q.w ) * s.y,
+                  ( 1 - 2 * ( q.x * q.x + q.y * q.y ) ) * s.z, t.z, //
+                  0, 0, 0, 1 );
 }
 
-// setParentIndices
-void Skeleton::setParentIndices( short* pIndices, int iBoneCount )
+std::optional<Skeleton> Skeleton::Create( std::vector<Joint> joints )
 {
-  // m_ReferencePose.initializeFromBuffer( pIndices, iBoneCount*sizeof(short), iBoneCount );
+  const int count = static_cast<int>( joints.size() );
+  if ( joints.empty() )
+  {
+    return std::nullopt;
+  }
+
+  std::vector<std::vector<std::size_t>> children( joints.size() );
+  Skeleton skeleton;
+  for ( std::size_t i = 0; i < joints.size(); ++i )
+  {
+    const int parent = joints[i].parent;
+    if ( parent < -1 || parent >= count )
+    {
+      return std::nullopt;
+    }
+    if ( parent == -1 )
+    {
+      skeleton.m_order.push_back( i );
+    }
+    else
+    {
+      children[parent].push_back( i );
+    }
+  }
+
+  // Walking down from the roots puts parents first.  Joints in a loop are never reached.
+  for ( std::size_t next = 0; next < skeleton.m_order.size(); ++next )
+  {
+    const auto& below = children[skeleton.m_order[next]];
+    skeleton.m_order.insert( skeleton.m_order.end(), below.begin(), below.end() );
+  }
+  if ( skeleton.m_order.size() != joints.size() )
+  {
+    return std::nullopt;
+  }
+
+  skeleton.m_joints = std::move( joints );
+  return skeleton;
 }
 
-// read
-void Skeleton::read( std::istream& is )
+std::size_t Skeleton::GetJointCount() const { return m_joints.size(); }
+
+const Joint& Skeleton::GetJoint( std::size_t index ) const { return m_joints[index]; }
+
+std::vector<JointPose> Skeleton::GetReferencePose() const
 {
-  int size;
-  char* szBuf;
-
-  // TODO: Read the skeleton name.
-
-  // Read the parent indices.
-  is.read( (char*)&size, sizeof( int ) );
-  szBuf = new char[size * sizeof( short )];
-  is.read( (char*)szBuf[0], size * sizeof( short ) );
-  // m_ParentIndices.initializeFromBuffer(szBuf, size*sizeof(short), size);
-  delete[] szBuf;
-
-  // Read the reference pose data.
-  is.read( (char*)&size, sizeof( int ) );
-  szBuf = new char[size * sizeof( Transform )];
-  is.read( (char*)szBuf[0], size * sizeof( Transform ) );
-  // m_ReferencePose.initializeFromBuffer(szBuf, size*sizeof(Transform), size);
-  delete[] szBuf;
+  std::vector<JointPose> pose;
+  pose.reserve( m_joints.size() );
+  for ( const Joint& joint : m_joints )
+  {
+    pose.push_back( joint.referencePose );
+  }
+  return pose;
 }
 
-// write
-void Skeleton::write( std::ostream& os ) const
+std::optional<std::vector<Matrix4>> Skeleton::ToModelSpace( std::span<const JointPose> localPose ) const
 {
-  std::size_t size;
-
-  // TODO: Write the skeleton name.
-
-  // Write the parent indices.
-  size = m_ParentIndices.size();
-  os.write( (char*)&size, sizeof( int ) );
-  os.write( (char*)&m_ParentIndices[0], size * sizeof( short ) );
-
-  // Write the pose data.
-  size = m_ReferencePose.size();
-  os.write( (char*)&size, sizeof( int ) );
-  os.write( (char*)&m_ReferencePose[0], size * sizeof( Transform ) );
+  if ( localPose.size() != m_joints.size() )
+  {
+    return std::nullopt;
+  }
+  std::vector<Matrix4> model( m_joints.size(), Matrix4::Identity );
+  for ( const std::size_t i : m_order )
+  {
+    const Matrix4 local = m_joints[i].offset * ToMatrix( localPose[i] );
+    const int parent = m_joints[i].parent;
+    model[i] = parent == -1 ? local : model[parent] * local;
+  }
+  return model;
 }
-} // namespace Nebulae

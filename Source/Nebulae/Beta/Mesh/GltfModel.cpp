@@ -21,6 +21,10 @@ constexpr int MaxNodeDepth = 64;
 constexpr std::size_t MaxFileBytes = 256u * 1024u * 1024u;
 constexpr std::size_t MaxPrimitives = 4096;
 constexpr std::size_t MaxTotalVertices = 4u * 1024u * 1024u;
+constexpr std::size_t MaxSkins = 64;
+constexpr std::size_t MaxJoints = 1024;
+constexpr std::size_t MaxAnimations = 256;
+constexpr std::size_t MaxTotalKeys = 4u * 1024u * 1024u;
 
 constexpr uint32 UnsignedByte = 5121;
 constexpr uint32 UnsignedShort = 5123;
@@ -601,7 +605,7 @@ public:
       const Json::Value* meshes = Member( m_document.json, "meshes" );
       for ( uint64 i = 0; meshes && meshes->isArray() && i < meshes->size(); ++i )
       {
-        if ( !AddMesh( i, nullptr ) )
+        if ( !AddMesh( i, nullptr, std::nullopt ) )
         {
           return false;
         }
@@ -646,8 +650,18 @@ private:
     if ( const Json::Value* mesh = Member( *node, "mesh" ) )
     {
       const auto which = AsIndex( mesh );
+      std::optional<std::size_t> skin;
+      if ( const Json::Value* reference = Member( *node, "skin" ) )
+      {
+        const auto index = AsIndex( reference );
+        if ( !index || *index >= m_model.skins.size() )
+        {
+          return Fail( "A node's skin is missing" );
+        }
+        skin = *index;
+      }
       // A skinned mesh is placed by its joints, so its node's transform does not apply.
-      if ( !which || !AddMesh( *which, Member( *node, "skin" ) ? nullptr : &world ) )
+      if ( !which || !AddMesh( *which, skin ? nullptr : &world, skin ) )
       {
         return Fail( "A node's mesh is unusable" );
       }
@@ -669,7 +683,7 @@ private:
     return true;
   }
 
-  bool AddMesh( uint64 index, const Transform* placement )
+  bool AddMesh( uint64 index, const Transform* placement, std::optional<std::size_t> skin )
   {
     const Json::Value* mesh = Element( m_document.json, "meshes", index );
     const Json::Value* primitives = mesh ? Member( *mesh, "primitives" ) : nullptr;
@@ -708,6 +722,25 @@ private:
         }
         primitive->material = m_materialCount;
       }
+      if ( skin )
+      {
+        const std::size_t jointCount = m_model.skins[*skin].skeleton.GetJointCount();
+        if ( primitive->joints.empty() )
+        {
+          return Fail( "A skinned primitive has no joints and weights" );
+        }
+        for ( std::size_t i = 0; i < primitive->joints.size(); ++i )
+        {
+          for ( int c = 0; c < 4; ++c )
+          {
+            if ( primitive->weights[i][c] != 0.0f && primitive->joints[i][c] >= jointCount )
+            {
+              return Fail( "A vertex refers to a joint that its skin does not have" );
+            }
+          }
+        }
+        primitive->skin = skin;
+      }
       if ( placement )
       {
         Apply( *placement, *primitive );
@@ -722,6 +755,312 @@ private:
   std::vector<bool> m_visited;
   std::size_t m_materialCount = m_model.materials.size();
   std::size_t m_totalVertices = 0;
+};
+
+/// Reads skins and the animations that move them.
+class SkinReader
+{
+public:
+  explicit SkinReader( const Document& document ) : m_document( document ) {}
+
+  bool Read( GltfModel& model )
+  {
+    const Json::Value* skins = Member( m_document.json, "skins" );
+    if ( !skins )
+    {
+      return true; // Animations only move skinned meshes here, so there is nothing to read.
+    }
+    if ( !skins->isArray() || skins->size() > MaxSkins || !FindParents() )
+    {
+      return Fail( "The skins or nodes are unusable" );
+    }
+    for ( const Json::Value& skin : *skins )
+    {
+      std::vector<uint64> nodes;
+      auto skeleton = ReadSkeleton( skin, nodes );
+      if ( !skeleton )
+      {
+        return false;
+      }
+      std::vector<AnimationClip> clips;
+      if ( !ReadClips( nodes, clips ) )
+      {
+        return false;
+      }
+      model.skins.push_back( { std::move( *skeleton ), std::move( clips ) } );
+    }
+    return true;
+  }
+
+private:
+  bool FindParents()
+  {
+    const Json::Value* nodes = Member( m_document.json, "nodes" );
+    if ( !nodes || !nodes->isArray() )
+    {
+      return false;
+    }
+    m_parents.assign( nodes->size(), std::nullopt );
+    for ( Json::ArrayIndex i = 0; i < nodes->size(); ++i )
+    {
+      const Json::Value* children = Member( ( *nodes )[i], "children" );
+      if ( !children )
+      {
+        continue;
+      }
+      if ( !children->isArray() )
+      {
+        return false;
+      }
+      for ( const Json::Value& child : *children )
+      {
+        const auto index = AsIndex( &child );
+        if ( !index || *index >= m_parents.size() || m_parents[*index] )
+        {
+          return false;
+        }
+        m_parents[*index] = i;
+      }
+    }
+    return true;
+  }
+
+  /// Also fills nodes with the node of each joint.
+  std::optional<Skeleton> ReadSkeleton( const Json::Value& skin, std::vector<uint64>& nodes )
+  {
+    const Json::Value* joints = Member( skin, "joints" );
+    if ( !joints || !joints->isArray() || joints->empty() || joints->size() > MaxJoints )
+    {
+      Fail( "A skin has no joints or too many" );
+      return std::nullopt;
+    }
+    std::vector<int> jointOfNode( m_parents.size(), -1 );
+    for ( const Json::Value& value : *joints )
+    {
+      const auto node = AsIndex( &value );
+      if ( !node || *node >= m_parents.size() || jointOfNode[*node] != -1 )
+      {
+        Fail( "A skin's joint is missing or repeated" );
+        return std::nullopt;
+      }
+      jointOfNode[*node] = static_cast<int>( nodes.size() );
+      nodes.push_back( *node );
+    }
+
+    std::optional<Accessor> binds;
+    if ( const Json::Value* reference = Member( skin, "inverseBindMatrices" ) )
+    {
+      binds = ReadAccessor( m_document, reference, "MAT4", 16, { Float } );
+      if ( !binds || binds->count < nodes.size() )
+      {
+        Fail( "A skin's inverse bind matrices are unusable" );
+        return std::nullopt;
+      }
+    }
+
+    std::vector<Joint> result( nodes.size() );
+    for ( std::size_t i = 0; i < nodes.size(); ++i )
+    {
+      Joint& joint = result[i];
+      const Json::Value& node = *Element( m_document.json, "nodes", nodes[i] );
+      joint.name = String( node, "name" );
+
+      if ( binds )
+      {
+        float values[16];
+        std::memcpy( values, binds->At( i ), sizeof( values ) );
+        if ( !std::ranges::all_of( values, []( float value ) { return std::isfinite( value ); } ) )
+        {
+          Fail( "An inverse bind matrix is not finite" );
+          return std::nullopt;
+        }
+        joint.inverseBind = ToMatrix4( values );
+      }
+
+      // Nodes between this joint and its parent joint do not move, so they become a fixed offset.
+      Transform offset = Identity;
+      std::optional<uint64> above = m_parents[nodes[i]];
+      std::size_t steps = 0;
+      for ( ; above && jointOfNode[*above] == -1; above = m_parents[*above] )
+      {
+        const auto local = NodeTransform( *Element( m_document.json, "nodes", *above ) );
+        if ( !local || ++steps > MaxNodeDepth )
+        {
+          Fail( "A joint's ancestors are unusable" );
+          return std::nullopt;
+        }
+        offset = Multiply( *local, offset );
+      }
+      joint.parent = above ? jointOfNode[*above] : -1;
+
+      // A node given as a matrix cannot be animated, so all of it is offset.
+      if ( Member( node, "matrix" ) )
+      {
+        const auto local = NodeTransform( node );
+        if ( !local )
+        {
+          Fail( "A joint's transform is unusable" );
+          return std::nullopt;
+        }
+        offset = Multiply( offset, *local );
+      }
+      else if ( !ReadPose( node, joint.referencePose ) )
+      {
+        Fail( "A joint's transform is unusable" );
+        return std::nullopt;
+      }
+      joint.offset = ToMatrix4( offset.data() );
+    }
+
+    auto skeleton = Skeleton::Create( std::move( result ) );
+    if ( !skeleton )
+    {
+      Fail( "A skin's joints do not form a hierarchy" );
+    }
+    return skeleton;
+  }
+
+  bool ReadClips( const std::vector<uint64>& nodes, std::vector<AnimationClip>& clips )
+  {
+    const Json::Value* animations = Member( m_document.json, "animations" );
+    if ( !animations )
+    {
+      return true;
+    }
+    if ( !animations->isArray() || animations->size() > MaxAnimations )
+    {
+      return Fail( "The animations are unusable" );
+    }
+    for ( const Json::Value& animation : *animations )
+    {
+      const Json::Value* channels = Member( animation, "channels" );
+      if ( !channels || !channels->isArray() )
+      {
+        return Fail( "An animation has no channels" );
+      }
+      std::vector<JointTracks> tracks( nodes.size() );
+      float duration = 0.0f;
+      for ( const Json::Value& channel : *channels )
+      {
+        if ( !ReadChannel( animation, channel, nodes, tracks, duration ) )
+        {
+          return false;
+        }
+      }
+      auto clip = AnimationClip::Create( String( animation, "name" ), duration, std::move( tracks ) );
+      if ( !clip )
+      {
+        return Fail( "An animation's keys are unusable" );
+      }
+      clips.push_back( std::move( *clip ) );
+    }
+    return true;
+  }
+
+  bool ReadChannel( const Json::Value& animation, const Json::Value& channel, const std::vector<uint64>& nodes,
+                    std::vector<JointTracks>& tracks, float& duration )
+  {
+    const Json::Value* target = Member( channel, "target" );
+    const auto samplerIndex = AsIndex( Member( channel, "sampler" ) );
+    const Json::Value* sampler = samplerIndex ? Element( animation, "samplers", *samplerIndex ) : nullptr;
+    if ( !target || !sampler )
+    {
+      return Fail( "An animation channel has no target or sampler" );
+    }
+    const std::string interpolation =
+      Member( *sampler, "interpolation" ) ? String( *sampler, "interpolation" ) : "LINEAR";
+    if ( interpolation != "LINEAR" && interpolation != "STEP" )
+    {
+      return Fail( "Only linear and step interpolation are supported, not cubic spline" );
+    }
+
+    const auto times = ReadAccessor( m_document, Member( *sampler, "input" ), "SCALAR", 1, { Float } );
+    if ( !times )
+    {
+      return false;
+    }
+    m_totalKeys += times->count;
+    if ( m_totalKeys > MaxTotalKeys )
+    {
+      return Fail( "The animations are too large" );
+    }
+    std::vector<float> keys( times->count );
+    for ( uint64 i = 0; i < times->count; ++i )
+    {
+      std::memcpy( &keys[i], times->At( i ), sizeof( float ) );
+      if ( !std::isfinite( keys[i] ) )
+      {
+        return Fail( "An animation time is not finite" );
+      }
+      duration = ( std::max )( duration, keys[i] );
+    }
+
+    // Channels for morph weights, or for nodes that are not joints of this skin, move nothing here.
+    const std::string path = String( *target, "path" );
+    const auto node = AsIndex( Member( *target, "node" ) );
+    const auto found = node ? std::ranges::find( nodes, *node ) : nodes.end();
+    if ( found == nodes.end() || ( path != "translation" && path != "rotation" && path != "scale" ) )
+    {
+      return true;
+    }
+    JointTracks& joint = tracks[static_cast<std::size_t>( found - nodes.begin() )];
+
+    const bool rotation = path == "rotation";
+    const auto values =
+      ReadAccessor( m_document, Member( *sampler, "output" ), rotation ? "VEC4" : "VEC3", rotation ? 4 : 3, { Float } );
+    if ( !values || values->count != times->count )
+    {
+      return Fail( "An animation channel's values are unusable" );
+    }
+
+    const auto fill = [&]( auto& track, auto make )
+    {
+      if ( !track.times.empty() )
+      {
+        return Fail( "An animation moves a joint twice" );
+      }
+      track.times = keys;
+      track.interpolation = interpolation == "STEP" ? Interpolation::Step : Interpolation::Linear;
+      for ( uint64 i = 0; i < values->count; ++i )
+      {
+        float v[4] = {};
+        std::memcpy( v, values->At( i ), ( rotation ? 4 : 3 ) * sizeof( float ) );
+        track.values.push_back( make( v ) );
+      }
+      return true;
+    };
+    const auto vector = []( const float* v ) { return Vector4( v[0], v[1], v[2] ); };
+    if ( rotation )
+    {
+      return fill( joint.rotation, []( const float* v ) { return Quaternion( v[0], v[1], v[2], v[3] ); } );
+    }
+    return fill( path == "scale" ? joint.scale : joint.translation, vector );
+  }
+
+  static bool ReadPose( const Json::Value& node, JointPose& pose )
+  {
+    std::array<float, 3> t{ 0, 0, 0 }, s{ 1, 1, 1 };
+    std::array<float, 4> q{ 0, 0, 0, 1 };
+    if ( !Numbers( node, "translation", t ) || !Numbers( node, "rotation", q ) || !Numbers( node, "scale", s ) )
+    {
+      return false;
+    }
+    pose.translation = Vector4( t[0], t[1], t[2] );
+    pose.rotation = Quaternion( q[0], q[1], q[2], q[3] );
+    pose.scale = Vector4( s[0], s[1], s[2] );
+    return true;
+  }
+
+  /// glTF lists a matrix by columns.
+  static Matrix4 ToMatrix4( const float* m )
+  {
+    return Matrix4( m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14], m[3], m[7], m[11],
+                    m[15] );
+  }
+
+  const Document& m_document;
+  std::vector<std::optional<uint64>> m_parents;
+  std::size_t m_totalKeys = 0;
 };
 
 /// Splits a .glb container into its JSON and binary chunks.
@@ -865,7 +1204,7 @@ std::optional<GltfModel> Nebulae::ParseGltf( std::span<const uint8> file, const 
   Document document;
   GltfModel model;
   if ( !ReadDocument( file, readResource, document ) || !ReadMaterials( document, readResource, model ) ||
-       !SceneReader( document, model ).Read() )
+       !SkinReader( document ).Read( model ) || !SceneReader( document, model ).Read() )
   {
     return std::nullopt;
   }

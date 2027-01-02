@@ -377,7 +377,8 @@ inline Quaternion Quaternion::slerp( const Quaternion& q, const Real& t ) const
   NE_ASSERT( magnitude != Real( 0. ), "Cannot divide by zero, undefined behaviour" );
 
   Real product = dot( q ) / magnitude;
-  if ( fabs( product ) != Real( 1 ) )
+  // Rounding can take the product of nearly equal rotations past one, where acos has no value.
+  if ( fabs( product ) < Real( 0.9995 ) )
   {
     // Take care of long angle case see http://en.wikipedia.org/wiki/Slerp
     const Real sign = ( product < 0 ) ? Real( -1 ) : Real( 1 );
@@ -388,11 +389,13 @@ inline Quaternion Quaternion::slerp( const Quaternion& q, const Real& t ) const
     const Real s0 = sin( ( Real( 1.0 ) - t ) * theta );
 
     return Quaternion( ( m_vec.x * s0 + q.m_vec.x * s1 ) * d, ( m_vec.y * s0 + q.m_vec.y * s1 ) * d,
-                       ( m_vec.z * s0 + q.m_vec.z * s1 ) * d, ( m_vec.z * s0 + q.m_vec.w * s1 ) * d );
+                       ( m_vec.z * s0 + q.m_vec.z * s1 ) * d, ( m_vec.w * s0 + q.m_vec.w * s1 ) * d );
   }
   else
   {
-    return *this;
+    // So close together that a straight blend is accurate.  Negating one keeps to the shorter way round.
+    const Quaternion end = product < 0 ? -q : q;
+    return ( *this * ( Real( 1.0 ) - t ) + end * t ).normalized();
   }
 }
 
