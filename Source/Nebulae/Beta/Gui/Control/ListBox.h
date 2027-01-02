@@ -47,21 +47,21 @@ class WidgetEvent;
 /** Styles for ListBox controls. */
 enum ListBoxStyle
 {
-  LIST_NONE,    ///< Default style selected.
-  LIST_VCENTER, ///< Cells are aligned with the top of the list box control.
-  LIST_TOP,     ///< Cells are aligned with the top of the list box control. This is the default.
-  LIST_BOTTOM,  ///< Cells are aligned with the bottom of the list box control.
-  LIST_CENTER,  ///< Cells are center-aligned.
-  LIST_LEFT,    ///< Cells are left-aligned. This is the default.
-  LIST_RIGHT,   ///< Cells are right-aligned.
-  LIST_NOSORT,  ///< List items are not sorted. Items are sorted by default.  When used with drag-and-drop, this style
+  LIST_NONE = 0,    ///< Default style selected.
+  LIST_VCENTER = 1 << 0, ///< Cells are aligned with the top of the list box control.
+  LIST_TOP = 1 << 1,     ///< Cells are aligned with the top of the list box control. This is the default.
+  LIST_BOTTOM = 1 << 2,  ///< Cells are aligned with the bottom of the list box control.
+  LIST_CENTER = 1 << 3,  ///< Cells are center-aligned.
+  LIST_LEFT = 1 << 4,    ///< Cells are left-aligned. This is the default.
+  LIST_RIGHT = 1 << 5,   ///< Cells are right-aligned.
+  LIST_NOSORT = 1 << 6,  ///< List items are not sorted. Items are sorted by default.  When used with drag-and-drop, this style
                 ///< allows arbitrary rearrangement of list elements by dragging.
-  LIST_SORTDESCENDING, ///< Items are sorted based on item text in descending order. Ascending order is the default.
-  LIST_NOSEL,          ///< No selection, dragging, or dropping allowed.  This makes the list box effectively read-only.
-  LIST_SINGLESEL,      ///< Only one item at a time can be selected. By default, multiple items may be selected.
-  LIST_QUICKSEL,   ///< Each click toggles an item without affecting any others; ignored when used with LIST_SINGLESEL.
-  LIST_USERDELETE, ///< Allows user to remove selected items by pressing the delete key.
-  LIST_BROWSEUPDATES ///< Causes a signal to be emitted whenever the mouse moves over ("browses") a row.
+  LIST_SORTDESCENDING = 1 << 7, ///< Items are sorted based on item text in descending order. Ascending order is the default.
+  LIST_NOSEL = 1 << 8,          ///< No selection, dragging, or dropping allowed.  This makes the list box effectively read-only.
+  LIST_SINGLESEL = 1 << 9,      ///< Only one item at a time can be selected. By default, multiple items may be selected.
+  LIST_QUICKSEL = 1 << 10,   ///< Each click toggles an item without affecting any others; ignored when used with LIST_SINGLESEL.
+  LIST_USERDELETE = 1 << 11, ///< Allows user to remove selected items by pressing the delete key.
+  LIST_BROWSEUPDATES = 1 << 12 ///< Causes a signal to be emitted whenever the mouse moves over ("browses") a row.
 };
 
 /** \brief A flexible control that can contain rows and columns of other
