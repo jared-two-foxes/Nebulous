@@ -80,12 +80,12 @@ protected:
   MeshScene m_scene;
 };
 
-// The rocket stands to the right of the character, head on, with its nose up and the window towards the camera.  One
+// The rocket stands to the right of the dolls, head on, with its nose up and the window towards the camera.  One
 // channel of the pixel showing the point at height y and depth z in the middle of the rocket model, as the sample
 // places and views it.
 int OnRocket( const Camera& camera, float y, float z, int channel )
 {
-  const Vector4 point( 1.6f, -0.55f + 0.55f * y, 0.55f * z, 1.0f );
+  const Vector4 point( 1.95f, -0.55f + 0.55f * y, 0.55f * z, 1.0f );
   const Vector4 clip = camera.GetProjectionMatrix() * ( camera.GetViewMatrix() * point );
   GLint viewport[4] = {};
   glGetIntegerv( GL_VIEWPORT, viewport );
@@ -113,34 +113,79 @@ TEST_F( BetaAnimatedMeshGL, DrawsTheRocketLoadedFromGltf )
   EXPECT_GT( at( 0.17f, 0.48f, 2 ), at( 0.17f, 0.48f, 0 ) + 60 );
 }
 
-TEST_F( BetaAnimatedMeshGL, DrawsTheCharacterAndMovesItAsTheAnimationPlays )
+/// Reds sampled over the part of the window where the doll standing at middle is drawn.
+std::vector<int> Picture( float middle, int ( *red )( float, float ) )
 {
-  // The wooden hips in the middle, and where the waving arm is raised at the start.
-  Draw();
-  EXPECT_GT( Red( 0.0f, 0.05f ), Channel( 0.0f, 0.05f, 2 ) + 40 );
-  const auto picture = []
+  std::vector<int> reds;
+  for ( float y = -0.55f; y < 0.55f; y += 0.01f )
   {
-    std::vector<int> reds;
-    for ( float y = -0.5f; y < 0.6f; y += 0.02f )
+    for ( float x = middle - 0.22f; x < middle + 0.22f; x += 0.01f )
     {
-      for ( float x = -0.35f; x < 0.35f; x += 0.02f )
-      {
-        reds.push_back( Red( x, y ) );
-      }
+      reds.push_back( red( x, y ) );
     }
-    return reds;
-  };
-  const std::vector<int> before = picture();
+  }
+  return reds;
+}
 
-  m_scene.player->Advance( 0.25f );
-  Draw();
-  const std::vector<int> after = picture();
+int Changed( const std::vector<int>& before, const std::vector<int>& after )
+{
   int changed = 0;
   for ( std::size_t i = 0; i < before.size(); ++i )
   {
     changed += std::abs( before[i] - after[i] ) > 40 ? 1 : 0;
   }
-  EXPECT_GT( changed, 40 );
+  return changed;
+}
+
+// The middles of the two dolls in normalised device coordinates.
+constexpr float LeftDoll = -0.406f;
+constexpr float RightDoll = 0.162f;
+
+TEST_F( BetaAnimatedMeshGL, DrawsTwoDollsThatPlayIndependently )
+{
+  Draw();
+  // The wooden hips of each.
+  for ( const float x : { LeftDoll, RightDoll } )
+  {
+    EXPECT_GT( Red( x, 0.05f ), Channel( x, 0.05f, 2 ) + 40 ) << x;
+  }
+  const std::vector<int> left = Picture( LeftDoll, &Red );
+  const std::vector<int> right = Picture( RightDoll, &Red );
+
+  // Pausing the left doll leaves it as it was while the right one carries on.
+  m_scene.controls->Apply( { Command::Type::TogglePause } );
+  m_scene.controls->Advance( 0.3f );
+  Draw();
+  EXPECT_EQ( 0, Changed( left, Picture( LeftDoll, &Red ) ) );
+  EXPECT_GT( Changed( right, Picture( RightDoll, &Red ) ), 40 );
+}
+
+TEST_F( BetaAnimatedMeshGL, WritesTheStatusAndKeys )
+{
+  // Pixels of the status text over the left doll and of the keys along the bottom.
+  const auto lit = []( int left, int bottom, int width, int height )
+  {
+    std::vector<unsigned char> pixels( static_cast<std::size_t>( width ) * height * 4 );
+    glReadBuffer( GL_BACK );
+    glReadPixels( left, bottom, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data() );
+    int count = 0;
+    for ( std::size_t i = 0; i < pixels.size(); i += 4 )
+    {
+      count += pixels[i] > 100 ? 1 : 0;
+    }
+    return count;
+  };
+
+  Draw();
+  EXPECT_EQ( 0, lit( 0, 500, 380, 100 ) );
+  EXPECT_EQ( 0, lit( 0, 0, 800, 55 ) );
+
+  DrawStatus( *m_renderer, m_scene );
+  glFinish();
+  ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
+  EXPECT_GT( lit( 0, 500, 380, 100 ), 200 );
+  EXPECT_GT( lit( 400, 500, 380, 100 ), 200 );
+  EXPECT_GT( lit( 0, 0, 800, 55 ), 200 );
 }
 
 // Two instances of one square, posed apart and emitted together, with the square's top bent by its second joint.
@@ -200,7 +245,9 @@ TEST_F( BetaAnimatedMeshGL, SkinsEachInstanceToItsOwnPose )
 TEST_F( BetaAnimatedMeshGL, ReleasesTheMeshesBeforeTheRenderer )
 {
   Draw();
-  m_scene.character.reset();
+  m_scene.doll.reset();
+  m_scene.text.reset();
+  m_scene.batcher.reset();
   m_scene.rocket.reset();
   EXPECT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
 }

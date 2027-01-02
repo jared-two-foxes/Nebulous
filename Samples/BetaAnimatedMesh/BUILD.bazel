@@ -1,19 +1,34 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
+# The controls and status text, apart from the drawing so that they can be tested without a display.
+cc_library(
+    name = "mesh_controls",
+    srcs = ["controls.cpp"],
+    hdrs = ["controls.h"],
+    deps = ["//Source/Nebulae/Beta:beta"],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     name = "mesh_scene",
     srcs = ["mesh_scene.cpp"],
     hdrs = ["mesh_scene.h"],
-    deps = ["//Source/Nebulae:nebulae"],
+    deps = [
+        ":mesh_controls",
+        "//Source/Nebulae:nebulae",
+    ],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
     name = "sample_sources",
     srcs = [
+        "batch_fs.glsl",
+        "batch_vs.glsl",
+        "character.gltf",
+        "fonts/LiberationMono-Regular.ttf",
         "lit_ps.glsl",
         "lit_vs.glsl",
-        "character.gltf",
         "rocket.gltf",
         "skinned_vs.glsl",
     ],
@@ -24,9 +39,12 @@ cc_binary(
     name = "beta_animated_mesh",
     srcs = ["main.cpp"],
     data = [
+        "batch_fs.glsl",
+        "batch_vs.glsl",
+        "character.gltf",
+        "fonts/LiberationMono-Regular.ttf",
         "lit_ps.glsl",
         "lit_vs.glsl",
-        "character.gltf",
         "rocket.gltf",
         "skinned_vs.glsl",
     ] + select({

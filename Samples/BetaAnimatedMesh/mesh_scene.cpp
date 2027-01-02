@@ -10,6 +10,7 @@
 #include <Nebulae/Beta/Mesh/GltfTexture.h>
 #include <Nebulae/Beta/RenderQueue/DrawItemList.h>
 #include <Nebulae/Beta/RenderQueue/StreamCompiler.h>
+#include <Nebulae/Common/FileSystem/File.h>
 
 #include <cstdio>
 #include <string>
@@ -105,6 +106,38 @@ bool FillMesh( RenderSystem& renderSystem, const GltfModel& model, const std::st
   return true;
 }
 
+constexpr float DollX[Controls::DollCount] = { -1.25f, 0.5f };
+constexpr int LineHeight = 20;
+
+bool InitText( const std::shared_ptr<RenderSystem>& renderSystem, FileSystem& fileSystem, MeshScene& scene )
+{
+  const std::string name = "fonts/LiberationMono-Regular.ttf";
+  const auto font = std::make_shared<Font>( name, 14 );
+  scene.batcher = std::make_unique<SpriteBatch>( renderSystem );
+  scene.text = std::make_unique<FontRenderer>( renderSystem, scene.batcher.get(), font );
+  if ( !scene.batcher->Init() )
+  {
+    return false;
+  }
+
+  // The font measures its glyphs and the renderer draws them, each reading the file from the start.
+  for ( const bool measure : { true, false } )
+  {
+    File* file = fileSystem.Open( "disk", name );
+    if ( !file )
+    {
+      return false;
+    }
+    const bool read = measure ? font->Load( file ) : scene.text->Init( file );
+    fileSystem.Close( file );
+    if ( !read )
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
 } // namespace
 
 bool InitScene( const std::shared_ptr<RenderSystem>& renderSystem, FileSystem& fileSystem, MeshScene& scene )
@@ -130,20 +163,31 @@ bool InitScene( const std::shared_ptr<RenderSystem>& renderSystem, FileSystem& f
     return false;
   }
 
-  scene.character = std::make_unique<Mesh>( renderSystem );
+  scene.doll = std::make_unique<Mesh>( renderSystem );
   scene.rocket = std::make_unique<Mesh>( renderSystem );
-  if ( !FillMesh( *renderSystem, *character, "character.gltf", skinned, *scene.character ) ||
+  if ( !FillMesh( *renderSystem, *character, "character.gltf", skinned, *scene.doll ) ||
        !FillMesh( *renderSystem, *rocket, "rocket.gltf", lit, *scene.rocket ) )
   {
     return false;
   }
 
   GltfSkin& skin = character->skins[0];
-  scene.player = AnimationPlayer::Create( std::make_shared<const Skeleton>( std::move( skin.skeleton ) ) );
-  if ( !scene.player || !scene.player->Queue( std::make_shared<const AnimationClip>( std::move( skin.clips[0] ) ),
-                                              AnimationPlayer::Forever ) )
+  std::vector<std::shared_ptr<const AnimationClip>> clips;
+  for ( AnimationClip& clip : skin.clips )
   {
-    std::fprintf( stderr, "Failed to start the animation.\n" );
+    clips.push_back( std::make_shared<const AnimationClip>( std::move( clip ) ) );
+  }
+  scene.controls =
+    Controls::Create( std::make_shared<const Skeleton>( std::move( skin.skeleton ) ), std::move( clips ) );
+  if ( !scene.controls )
+  {
+    std::fprintf( stderr, "Failed to start the animations.\n" );
+    return false;
+  }
+
+  if ( !InitText( renderSystem, fileSystem, scene ) )
+  {
+    std::fprintf( stderr, "Failed to set up the text.\n" );
     return false;
   }
 
@@ -157,14 +201,46 @@ bool InitScene( const std::shared_ptr<RenderSystem>& renderSystem, FileSystem& f
 void BuildSceneStream( const MeshScene& scene, float angle, RenderStream& stream )
 {
   DrawItemList items;
-  scene.character->EmitDrawItems( items, Matrix4::Identity, 0,
-                                  MakeJointPalette( scene.player->GetSkeleton(), scene.player->GetPose() ) );
+  for ( std::size_t doll = 0; doll < Controls::DollCount; ++doll )
+  {
+    // Both draws share the mesh's buffers; only the place and the palette differ.
+    const AnimationPlayer& player = scene.controls->GetPlayer( doll );
+    scene.doll->EmitDrawItems( items, MatrixMakeTranslation( DollX[doll], 0.0f, 0.0f ), 0,
+                               MakeJointPalette( player.GetSkeleton(), player.GetPose() ) );
+  }
 
-  // Smaller, to the right of the character, and turning.
-  const Matrix4 place( 0.55f, 0, 0, 1.6f, 0, 0.55f, 0, -0.55f, 0, 0, 0.55f, 0, 0, 0, 0, 1 );
+  // Smaller, to the right of the dolls, and turning.
+  const Matrix4 place( 0.55f, 0, 0, 1.95f, 0, 0.55f, 0, -0.55f, 0, 0, 0.55f, 0, 0, 0, 0, 1 );
   scene.rocket->EmitDrawItems( items, place * MatrixMakeRotation( angle, Vector4( 0.0f, 1.0f, 0.0f, 0.0f ) ) );
 
   StreamCompiler().Compile( items, &scene.camera, stream );
+}
+
+void DrawStatus( RenderSystem& renderSystem, MeshScene& scene )
+{
+  const Colour plain( 180, 180, 180, 255 );
+  const Colour selected( 255, 220, 120, 255 );
+  const auto write = [&]( int x, int y, const std::vector<std::string>& lines, const Colour& colour )
+  {
+    for ( const std::string& line : lines )
+    {
+      scene.text->RenderText( Point( x, y ), line, colour );
+      y += LineHeight;
+    }
+  };
+
+  // Text is blended over the scene, whatever its depth.
+  renderSystem.SetBlendingState( true );
+  renderSystem.SetDepthTest( false );
+  for ( std::size_t doll = 0; doll < Controls::DollCount; ++doll )
+  {
+    write( 16 + static_cast<int>( doll ) * 392, 12, scene.controls->Describe( doll ),
+           doll == scene.controls->GetSelected() ? selected : plain );
+  }
+  write( 16, 548, scene.controls->Help(), plain );
+  scene.batcher->Draw();
+  renderSystem.SetBlendingState( false );
+  renderSystem.SetDepthTest( true );
 }
 
 } // namespace Nebulae::BetaAnimatedMesh

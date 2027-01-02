@@ -114,6 +114,7 @@ cc_test(
         ":test_main",
         ":mocks",
         "//Source/Nebulae/Beta:beta",
+        "//Samples/BetaAnimatedMesh:mesh_controls",
         "//Samples/GuiTest:menu_pages",
         "@boost.chrono",
         "@boost.thread",
