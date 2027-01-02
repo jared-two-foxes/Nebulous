@@ -2,6 +2,10 @@
 #define NEBULAE_BETA_PREFAB_PREFABFACTORY_H_
 
 #include <Nebulae/Common/Common.h>
+#include <Nebulae/Beta/Mesh/Mesh.h>
+
+#include <optional>
+#include <vector>
 
 namespace Nebulae
 {
@@ -67,6 +71,26 @@ public:
   Geometry* Create();
 
 }; // SphereLoader
+
+/** Vertices and indices of a generated shape, ready for Mesh::AddSubMesh. */
+struct MeshData
+{
+  std::vector<MeshVertex> vertices;
+  std::vector<uint16> indices;
+};
+
+/** A torus around the Z axis, wound counter-clockwise seen from outside.  u runs around the ring and v around the tube.
+ *
+ *  @param ringRadius
+ *    From the middle of the torus to the middle of its tube.
+ *  @param segments
+ *    Divisions around the ring, at least 3.
+ *  @param sides
+ *    Divisions around the tube, at least 3.
+ *  @return
+ *    Nothing if a radius is not positive, a count is too small or the vertices would not fit 16-bit indices.
+ */
+std::optional<MeshData> BuildTorus( float ringRadius, float tubeRadius, int segments, int sides );
 
 } // namespace Nebulae
 

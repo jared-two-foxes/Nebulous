@@ -7,6 +7,8 @@
 
 #include <Nebulae/Beta/Scene/Geometry.h>
 
+#include <cmath>
+
 using namespace Nebulae;
 
 
@@ -342,4 +344,54 @@ void CubeLoader::UpdateIndexBuffer( HardwareBuffer* ibuf, int /*rows*/, int /*co
                                        22, 20, 21, 23, 20, 22 };
 
   ibuf->WriteData( 0, NUM_INDICES * sizeof( uint16 ), indexScratch );
+}
+
+
+///
+/// Torus
+///
+
+std::optional<MeshData> Nebulae::BuildTorus( float ringRadius, float tubeRadius, int segments, int sides )
+{
+  constexpr float Turn = 6.2831853f;
+  constexpr int MaxDivisions = static_cast<int>( Mesh::MaxVertexCount );
+
+  // The comparisons are written so that a radius that is not a number is refused.
+  if ( !( ringRadius > 0.0f ) || !( tubeRadius > 0.0f ) || !std::isfinite( ringRadius ) ||
+       !std::isfinite( tubeRadius ) || segments < 3 || sides < 3 || segments >= MaxDivisions || sides >= MaxDivisions ||
+       static_cast<std::size_t>( segments + 1 ) > Mesh::MaxVertexCount / static_cast<std::size_t>( sides + 1 ) )
+  {
+    return std::nullopt;
+  }
+
+  // The first row and column are repeated at the end so that the texture coordinates can run from 0 to 1.
+  MeshData torus;
+  for ( int i = 0; i <= segments; ++i )
+  {
+    const float u = static_cast<float>( i ) / segments;
+    const float ringCos = std::cos( u * Turn ), ringSin = std::sin( u * Turn );
+    for ( int j = 0; j <= sides; ++j )
+    {
+      const float v = static_cast<float>( j ) / sides;
+      const float tubeCos = std::cos( v * Turn ), tubeSin = std::sin( v * Turn );
+      const float radius = ringRadius + tubeRadius * tubeCos;
+      torus.vertices.push_back( { { radius * ringCos, radius * ringSin, tubeRadius * tubeSin },
+                                  { tubeCos * ringCos, tubeCos * ringSin, tubeSin },
+                                  { u, v } } );
+    }
+  }
+
+  for ( int i = 0; i < segments; ++i )
+  {
+    for ( int j = 0; j < sides; ++j )
+    {
+      const int first = i * ( sides + 1 ) + j;
+      const int next = first + sides + 1;
+      for ( const int index : { first, next, next + 1, next + 1, first + 1, first } )
+      {
+        torus.indices.push_back( static_cast<uint16>( index ) );
+      }
+    }
+  }
+  return torus;
 }
