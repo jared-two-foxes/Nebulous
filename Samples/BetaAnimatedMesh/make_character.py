@@ -9,24 +9,28 @@ import zlib
 
 SEGMENTS = 20
 
+# The doll is eight heads tall, the usual figure-drawing scale: a head is HEAD high, the feet are at FLOOR, the legs
+# are about half the height and the hands reach the middle of the thighs.
+FLOOR, HEAD = -1.36, 0.333
+
 # name, parent, position in model space when bound
 JOINTS = [
-    ("hips", None, (0.0, -0.25, 0.0)),
-    ("spine", "hips", (0.0, -0.08, 0.0)),
-    ("neck", "spine", (0.0, 0.6, 0.0)),
-    ("head", "neck", (0.0, 0.73, 0.0)),
-    ("shoulder_l", "spine", (-0.34, 0.47, 0.0)),
-    ("elbow_l", "shoulder_l", (-0.34, 0.06, 0.0)),
-    ("wrist_l", "elbow_l", (-0.34, -0.32, 0.0)),
-    ("shoulder_r", "spine", (0.34, 0.47, 0.0)),
-    ("elbow_r", "shoulder_r", (0.34, 0.06, 0.0)),
-    ("wrist_r", "elbow_r", (0.34, -0.32, 0.0)),
-    ("leg_l", "hips", (-0.14, -0.39, 0.0)),
-    ("knee_l", "leg_l", (-0.14, -0.83, 0.0)),
-    ("ankle_l", "knee_l", (-0.14, -1.24, 0.0)),
-    ("leg_r", "hips", (0.14, -0.39, 0.0)),
-    ("knee_r", "leg_r", (0.14, -0.83, 0.0)),
-    ("ankle_r", "knee_r", (0.14, -1.24, 0.0)),
+    ("hips", None, (0.0, 0.07, 0.0)),
+    ("spine", "hips", (0.0, 0.27, 0.0)),
+    ("neck", "spine", (0.0, 0.87, 0.0)),
+    ("head", "neck", (0.0, 0.98, 0.0)),
+    ("shoulder_l", "spine", (-0.31, 0.75, 0.0)),
+    ("elbow_l", "shoulder_l", (-0.31, 0.3, 0.0)),
+    ("wrist_l", "elbow_l", (-0.31, -0.08, 0.0)),
+    ("shoulder_r", "spine", (0.31, 0.75, 0.0)),
+    ("elbow_r", "shoulder_r", (0.31, 0.3, 0.0)),
+    ("wrist_r", "elbow_r", (0.31, -0.08, 0.0)),
+    ("leg_l", "hips", (-0.125, -0.03, 0.0)),
+    ("knee_l", "leg_l", (-0.125, -0.64, 0.0)),
+    ("ankle_l", "knee_l", (-0.125, -1.25, 0.0)),
+    ("leg_r", "hips", (0.125, -0.03, 0.0)),
+    ("knee_r", "leg_r", (0.125, -0.64, 0.0)),
+    ("ankle_r", "knee_r", (0.125, -1.25, 0.0)),
 ]
 INDEX = {name: i for i, (name, _, _) in enumerate(JOINTS)}
 
@@ -86,32 +90,35 @@ def limb(bottom, top, low, belly, high):
 body, balls = Shape(), Shape()
 
 # Torso, neck and head.
-body.turned("hips", limb(-0.38, -0.13, 0.13, 0.21, 0.16), deep=0.72)
-balls.ball("spine", (0.0, -0.08, 0.0), 0.105, 0.085, 0.09)
-body.turned("spine", [(-0.02, 0.001), (-0.01, 0.1), (0.04, 0.135), (0.14, 0.16), (0.26, 0.2), (0.38, 0.238), (0.47, 0.245),
-                     (0.52, 0.225), (0.56, 0.17), (0.585, 0.09), (0.59, 0.001)], deep=0.66)
-balls.ball("neck", (0.0, 0.59, 0.0), 0.065)
-body.turned("neck", limb(0.6, 0.76, 0.055, 0.05, 0.055))
-body.turned("head", [(0.72, 0.001), (0.74, 0.07), (0.8, 0.125), (0.89, 0.17), (0.99, 0.188), (1.08, 0.175),
-                     (1.15, 0.135), (1.2, 0.075), (1.22, 0.001)], deep=1.05)
+body.turned("hips", limb(-0.07, 0.21, 0.09, 0.17, 0.125), deep=0.7)
+balls.ball("spine", (0.0, 0.27, 0.0), 0.095, 0.08, 0.08)
+body.turned("spine", [(0.325, 0.001), (0.335, 0.085), (0.38, 0.118), (0.47, 0.14), (0.57, 0.18), (0.67, 0.222),
+                      (0.75, 0.237), (0.8, 0.218), (0.835, 0.165), (0.857, 0.085), (0.862, 0.001)], deep=0.64)
+balls.ball("neck", (0.0, 0.87, 0.0), 0.048)
+body.turned("neck", limb(0.875, 0.995, 0.046, 0.042, 0.046))
+top = FLOOR + 8 * HEAD
+chin = top - HEAD
+body.turned("head", [(chin + HEAD * h, r) for h, r in [(0.0, 0.001), (0.04, 0.045), (0.15, 0.08), (0.33, 0.108),
+                                                       (0.55, 0.124), (0.73, 0.118), (0.87, 0.09), (0.96, 0.048),
+                                                       (1.0, 0.001)]], deep=1.1)
 
 for side, sign in (("l", -1), ("r", 1)):
-    arm = 0.34 * sign
-    balls.ball("spine", (arm - 0.045 * sign, 0.47, 0.0), 0.095)
-    body.turned("shoulder_" + side, limb(0.095, 0.455, 0.052, 0.074, 0.06), arm)
-    balls.ball("elbow_" + side, (arm, 0.06, 0.0), 0.058)
-    body.turned("elbow_" + side, limb(-0.285, 0.025, 0.036, 0.066, 0.055), arm)
-    balls.ball("wrist_" + side, (arm, -0.32, 0.0), 0.04)
-    body.ball("wrist_" + side, (arm, -0.45, 0.0), 0.055, 0.115, 0.03)
-    body.ball("wrist_" + side, (arm - 0.05 * sign, -0.42, 0.01), 0.022, 0.055, 0.022)
+    arm = 0.31 * sign
+    balls.ball("spine", (arm - 0.035 * sign, 0.75, 0.0), 0.075)
+    body.turned("shoulder_" + side, limb(0.33, 0.74, 0.042, 0.063, 0.052), arm)
+    balls.ball("elbow_" + side, (arm, 0.3, 0.0), 0.046)
+    body.turned("elbow_" + side, limb(-0.052, 0.268, 0.029, 0.054, 0.044), arm)
+    balls.ball("wrist_" + side, (arm, -0.08, 0.0), 0.032)
+    body.ball("wrist_" + side, (arm, -0.205, 0.0), 0.046, 0.105, 0.025)
+    body.ball("wrist_" + side, (arm - 0.042 * sign, -0.17, 0.01), 0.018, 0.048, 0.018)
 
-    leg = 0.14 * sign
-    balls.ball("leg_" + side, (leg, -0.39, 0.0), 0.09)
-    body.turned("leg_" + side, limb(-0.775, -0.455, 0.068, 0.1, 0.105), leg)
-    balls.ball("knee_" + side, (leg, -0.83, 0.0), 0.068)
-    body.turned("knee_" + side, limb(-1.2, -0.885, 0.042, 0.082, 0.066), leg)
-    balls.ball("ankle_" + side, (leg, -1.24, 0.0), 0.045)
-    body.ball("ankle_" + side, (leg, -1.31, 0.065), 0.08, 0.05, 0.17)
+    leg = 0.125 * sign
+    balls.ball("leg_" + side, (leg, -0.03, 0.0), 0.08)
+    body.turned("leg_" + side, limb(-0.59, -0.09, 0.058, 0.094, 0.102), leg)
+    balls.ball("knee_" + side, (leg, -0.64, 0.0), 0.058)
+    body.turned("knee_" + side, limb(-1.215, -0.69, 0.036, 0.072, 0.056), leg)
+    balls.ball("ankle_" + side, (leg, -1.25, 0.0), 0.037)
+    body.ball("ankle_" + side, (leg, FLOOR + 0.048, 0.06), 0.068, 0.048, 0.15)
 
 
 def wood(width, height):
