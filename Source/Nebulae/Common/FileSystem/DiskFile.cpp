@@ -29,6 +29,12 @@ DiskFile::DiskFile( const std::string& filename, bool bReadOnly ) : File()
   }
 
   baseStream = new std::fstream( filename.c_str(), mode );
+  if ( baseStream->fail() && ( mode & std::ios::in ) && ( mode & std::ios::out ) )
+  {
+    // A read-only file can still be read.
+    delete baseStream;
+    baseStream = new std::fstream( filename.c_str(), mode & ~std::ios::out );
+  }
 
   // Should check ensure open succeeded, in case fail for some reason.
   NE_ASSERT( !baseStream->fail(), "Attempting to open file '%s' failed", filename.c_str() );

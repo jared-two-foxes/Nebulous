@@ -33,7 +33,7 @@ protected:
 
     m_renderer = std::make_shared<RenderSystem_OGL>( m_platform->GetFileSystem(), m_window );
     ASSERT_TRUE( m_renderer->Initiate() );
-    ASSERT_TRUE( InitScene( m_renderer, m_scene ) );
+    ASSERT_TRUE( InitScene( m_renderer, *m_platform->GetFileSystem(), m_scene ) );
   }
 
   void Draw()
@@ -46,8 +46,10 @@ protected:
     ASSERT_EQ( static_cast<GLenum>( GL_NO_ERROR ), glGetError() );
   }
 
-  /// The red channel of a back buffer pixel, given in normalised device coordinates.
-  static int Red( float x, float y )
+  static int Red( float x, float y ) { return Channel( x, y, 0 ); }
+
+  /// One channel of a back buffer pixel, given in normalised device coordinates.
+  static int Channel( float x, float y, int channel )
   {
     GLint viewport[4] = {};
     glGetIntegerv( GL_VIEWPORT, viewport );
@@ -55,7 +57,7 @@ protected:
     glReadBuffer( GL_BACK );
     glReadPixels( static_cast<int>( ( x + 1 ) * 0.5f * viewport[2] ),
                   static_cast<int>( ( y + 1 ) * 0.5f * viewport[3] ), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel );
-    return pixel[0];
+    return pixel[channel];
   }
 
   // Declaration order gives the teardown order: the scene, then the renderer, window and platform.
@@ -65,19 +67,21 @@ protected:
   MeshScene m_scene;
 };
 
-// Seen head on, the ring crosses the x axis at 0.36 and the y axis at 0.48 in device coordinates.
-TEST_F( BetaAnimatedMeshGL, DrawsALitTorusWithItsHoleAndOutsideClear )
+// Pixel positions are for the rocket seen head on, with its nose up and the window towards the camera.
+TEST_F( BetaAnimatedMeshGL, DrawsTheRocketLoadedFromGltf )
 {
   Draw();
 
-  EXPECT_EQ( 0, Red( 0.0f, 0.0f ) );
   EXPECT_EQ( 0, Red( 0.9f, 0.9f ) );
-  // The surfaces facing the camera are well above the ambient level of about 35 that a back face would show.
-  EXPECT_GT( Red( 0.36f, 0.0f ), 150 );
-  EXPECT_GT( Red( -0.36f, 0.0f ), 150 );
-  EXPECT_GT( Red( 0.0f, 0.48f ), 150 );
-  // The light comes from above, so the outer slope at the top of the ring is brighter than the one at the bottom.
-  EXPECT_GT( Red( 0.0f, 0.6f ), Red( 0.0f, -0.6f ) + 30 );
+  EXPECT_EQ( 0, Red( -0.5f, 0.3f ) );
+  // The nose takes its red from the top of the texture: red high, blue low, which also checks the channel order.
+  EXPECT_GT( Red( 0.0f, 0.4f ), 80 );
+  EXPECT_LT( Channel( 0.0f, 0.4f, 2 ), Red( 0.0f, 0.4f ) / 2 );
+  // Further down the texture: the white body, then the blue band below it.
+  EXPECT_GT( Channel( 0.0f, 0.0f, 1 ), 150 );
+  EXPECT_GT( Channel( 0.0f, -0.1f, 2 ), Red( 0.0f, -0.1f ) * 2 );
+  // The blue window, coloured by its base colour factor alone.
+  EXPECT_GT( Channel( 0.0f, 0.085f, 2 ), Red( 0.0f, 0.085f ) + 60 );
 }
 
 TEST_F( BetaAnimatedMeshGL, ReleasesTheMeshBeforeTheRenderer )

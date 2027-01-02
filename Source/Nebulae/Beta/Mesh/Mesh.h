@@ -3,6 +3,7 @@
 
 #include <Nebulae/Common/Common.h>
 #include <Nebulae/Alpha/InputLayout/VertexDeceleration.h>
+#include <Nebulae/Alpha/Shaders/ParameterSnapshot.h>
 #include <Nebulae/Beta/RenderQueue/RenderQueue.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
 
@@ -44,12 +45,13 @@ public:
   Mesh& operator=( const Mesh& ) = delete;
 
   /** Copies the data into new buffers.  The material's passes and vertex shaders have to be set up beforehand.
+   *  The parameters are this submesh's shader values, such as its colour and texture; textures are borrowed.
    *
    *  @return
    *    The index of the submesh, or nothing if the data or material is unusable; the reason is logged.
    */
   std::optional<std::size_t> AddSubMesh( std::span<const MeshVertex> vertices, std::span<const uint16> indices,
-                                         std::shared_ptr<const Material> material );
+                                         std::shared_ptr<const Material> material, ParameterSnapshot parameters = {} );
 
   std::size_t GetSubMeshCount() const;
 
@@ -62,6 +64,7 @@ private:
     Geometry geometry;
     std::shared_ptr<const Material> material;
     std::vector<InputLayout*> inputLayouts; ///< One per pass.
+    ParameterSnapshot parameters;
   };
 
   std::shared_ptr<RenderSystem> m_renderSystem;

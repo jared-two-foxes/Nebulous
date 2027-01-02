@@ -96,7 +96,11 @@ File* FileSystem::Open( const char* devices, const std::string& path, Mode mode 
     }
   }
 
-  NE_ASSERT( file, "Attempting to open file '%s' failed", path.c_str() );
+  if ( file == nullptr )
+  {
+    // A missing file is the caller's to handle.
+    NE_LOG_WARN( "FileSystem", "Attempting to open file '%s' failed", path.c_str() );
+  }
   return file;
 }
 

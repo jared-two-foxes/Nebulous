@@ -32,7 +32,7 @@ Mesh::~Mesh()
 }
 
 std::optional<std::size_t> Mesh::AddSubMesh( std::span<const MeshVertex> vertices, std::span<const uint16> indices,
-                                             std::shared_ptr<const Material> material )
+                                             std::shared_ptr<const Material> material, ParameterSnapshot parameters )
 {
   if ( vertices.empty() || vertices.size() > MaxVertexCount )
   {
@@ -97,6 +97,7 @@ std::optional<std::size_t> Mesh::AddSubMesh( std::span<const MeshVertex> vertice
   }
 
   subMesh.material = std::move( material );
+  subMesh.parameters = std::move( parameters );
   m_subMeshes.push_back( std::move( subMesh ) );
   return m_subMeshes.size() - 1;
 }
@@ -118,6 +119,7 @@ void Mesh::EmitDrawItems( RenderQueue& items, const Matrix4& world, int layer ) 
       item.geometry = subMesh.geometry;
       item.inputLayout = subMesh.inputLayouts[i];
       item.world = world;
+      item.parameters = subMesh.parameters;
       items.Add( std::move( item ) );
     }
   }

@@ -1,0 +1,33 @@
+# Mesh and glTF
+
+`Mesh` draws indexed triangle submeshes. `ParseGltf` and `LoadGltf` read a subset of glTF 2.0 into memory without a
+graphics device; each `GltfPrimitive` is ready for `Mesh::AddSubMesh`, and `CreatePngTexture` makes its texture.
+
+## What is read
+
+- `.gltf` with buffers in files beside it or in base64 data URIs, and `.glb` with its binary chunk.
+- The default scene's node tree. Node transforms are applied to the vertices of unskinned meshes. A file without scenes
+  has all of its meshes read, untransformed.
+- Triangle lists with `POSITION` and `NORMAL` as floats, optional `TEXCOORD_0` as floats (zero if absent), and 8 or
+  16 bit indices.
+- `JOINTS_0` and `WEIGHTS_0`, kept for skinning.
+- Texture coordinates are converted to the engine's convention, with `v` running up from the bottom of the image.
+- The base colour factor and base colour texture. The texture has to be a PNG.
+
+## What is rejected
+
+The load returns nothing and logs why: missing or short buffers, accessors outside their buffer, other component types,
+32 bit or missing indices, indices out of range, missing normals, other primitive modes, sparse accessors, required
+extensions, non-finite values, more than 65536 vertices in a primitive, node graphs that are not trees, file names that
+are absolute or contain `..`, and models of more than about four million vertices.
+
+## What is ignored
+
+Skeletons, animations, morph targets, cameras, lights, other vertex attributes, other material properties and texture
+samplers. Textures are drawn with clamped edges and nearest filtering, so texture coordinates outside 0 to 1 do not
+repeat.
+
+## Limitation
+
+Images are decoded by the engine's PNG reader, which ends the process on a corrupt PNG. Only the signature is checked
+while parsing.
