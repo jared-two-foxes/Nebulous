@@ -13,7 +13,9 @@ filegroup(
     srcs = [
         "lit_ps.glsl",
         "lit_vs.glsl",
+        "character.gltf",
         "rocket.gltf",
+        "skinned_vs.glsl",
     ],
     visibility = ["//tests:__pkg__"],
 )
@@ -24,7 +26,9 @@ cc_binary(
     data = [
         "lit_ps.glsl",
         "lit_vs.glsl",
+        "character.gltf",
         "rocket.gltf",
+        "skinned_vs.glsl",
     ] + select({
         "@platforms//os:linux": ["//RenderSystems/GL:libnebulous_gl3.so"],
         "//conditions:default": ["//RenderSystems/GL:nebulous_gl3"],

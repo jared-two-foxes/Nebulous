@@ -81,12 +81,17 @@ int Run( int frameLimit )
   using Clock = std::chrono::steady_clock;
   const auto start = Clock::now();
   RenderStream stream;
+  auto previous = start;
   int frames = 0;
   while ( ( frameLimit == 0 || frames < frameLimit ) && !platform->ShouldExit() && !platform->MessagePump() )
   {
     const float angle = frameLimit > 0
                           ? frames * RadiansPerFrame
                           : RadiansPerSecond * std::chrono::duration<float>( Clock::now() - start ).count();
+    // The bounded mode steps a sixtieth of a second a frame, so that it always draws the same frames.
+    const auto now = Clock::now();
+    scene.player->Advance( frameLimit > 0 ? 1.0f / 60.0f : std::chrono::duration<float>( now - previous ).count() );
+    previous = now;
     BuildSceneStream( scene, angle, stream );
     renderSystem->Clear();
     renderSystem->ExecuteStream( stream );
