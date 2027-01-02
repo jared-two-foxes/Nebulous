@@ -1,49 +1,60 @@
-"""Writes character.gltf, a skinned figure that waves. Run from this directory: python3 make_character.py"""
+"""Writes character.gltf, an artist's wooden posing doll that waves. Run from this directory:
+python3 make_character.py"""
 
 import base64
 import json
 import math
 import struct
+import zlib
 
 SEGMENTS = 20
 
 # name, parent, position in model space when bound
 JOINTS = [
     ("hips", None, (0.0, -0.25, 0.0)),
-    ("spine", "hips", (0.0, 0.1, 0.0)),
-    ("head", "spine", (0.0, 0.7, 0.0)),
-    ("shoulder_l", "spine", (-0.36, 0.52, 0.0)),
-    ("elbow_l", "shoulder_l", (-0.36, 0.12, 0.0)),
-    ("shoulder_r", "spine", (0.36, 0.52, 0.0)),
-    ("elbow_r", "shoulder_r", (0.36, 0.12, 0.0)),
-    ("leg_l", "hips", (-0.17, -0.3, 0.0)),
-    ("knee_l", "leg_l", (-0.17, -0.78, 0.0)),
-    ("leg_r", "hips", (0.17, -0.3, 0.0)),
-    ("knee_r", "leg_r", (0.17, -0.78, 0.0)),
+    ("spine", "hips", (0.0, -0.08, 0.0)),
+    ("neck", "spine", (0.0, 0.6, 0.0)),
+    ("head", "neck", (0.0, 0.73, 0.0)),
+    ("shoulder_l", "spine", (-0.34, 0.47, 0.0)),
+    ("elbow_l", "shoulder_l", (-0.34, 0.06, 0.0)),
+    ("wrist_l", "elbow_l", (-0.34, -0.32, 0.0)),
+    ("shoulder_r", "spine", (0.34, 0.47, 0.0)),
+    ("elbow_r", "shoulder_r", (0.34, 0.06, 0.0)),
+    ("wrist_r", "elbow_r", (0.34, -0.32, 0.0)),
+    ("leg_l", "hips", (-0.14, -0.39, 0.0)),
+    ("knee_l", "leg_l", (-0.14, -0.83, 0.0)),
+    ("ankle_l", "knee_l", (-0.14, -1.24, 0.0)),
+    ("leg_r", "hips", (0.14, -0.39, 0.0)),
+    ("knee_r", "leg_r", (0.14, -0.83, 0.0)),
+    ("ankle_r", "knee_r", (0.14, -1.24, 0.0)),
 ]
 INDEX = {name: i for i, (name, _, _) in enumerate(JOINTS)}
 
 
 class Shape:
-    def __init__(self):
-        self.positions, self.normals, self.joints, self.weights, self.indices = [], [], [], [], []
+    """Rigid wooden parts, each moved by one joint."""
 
-    def tube(self, x, profile, bind):
-        """Rings of (y, radius) from the bottom up around a vertical axis at x. bind(y) gives two joints and the
-        weight of the second."""
+    def __init__(self):
+        self.positions, self.normals, self.uvs, self.joints, self.weights, self.indices = [], [], [], [], [], []
+
+    def turned(self, joint, profile, x=0.0, z=0.0, wide=1.0, deep=1.0):
+        """A lathed part: rings of (y, radius) from the bottom up around a vertical axis at (x, z), with the
+        cross-section stretched by wide along X and deep along Z."""
         first = len(self.positions)
         for k, (y, r) in enumerate(profile):
             (y0, r0), (y1, r1) = profile[max(k - 1, 0)], profile[min(k + 1, len(profile) - 1)]
             length = math.hypot(y1 - y0, r1 - r0)
             out, up = (y1 - y0) / length, (r0 - r1) / length
-            a, b, w = bind(y)
             for i in range(SEGMENTS + 1):
                 angle = 2 * math.pi * i / SEGMENTS
                 s, c = math.sin(angle), math.cos(angle)
-                self.positions.append((x + r * s, y, r * c))
-                self.normals.append((out * s, up, out * c))
-                self.joints.append((INDEX[a], INDEX[b], 0, 0))
-                self.weights.append((1.0 - w, w, 0.0, 0.0))
+                normal = (out * s / wide, up, out * c / deep)
+                size = math.hypot(*normal)
+                self.positions.append((x + wide * r * s, y, z + deep * r * c))
+                self.normals.append(tuple(v / size for v in normal))
+                self.uvs.append((i / SEGMENTS, y * 0.8))
+                self.joints.append((INDEX[joint], 0, 0, 0))
+                self.weights.append((1.0, 0.0, 0.0, 0.0))
         row = SEGMENTS + 1
         for k in range(len(profile) - 1):
             for i in range(SEGMENTS):
@@ -51,57 +62,90 @@ class Shape:
                 q = p + row
                 self.indices += [p, p + 1, q + 1, q + 1, q, p]
 
-
-def rigid(joint):
-    return lambda y: (joint, joint, 0.0)
-
-
-def bending(upper, lower, at, reach=0.12):
-    """Upper above the joint, lower below, blended over reach to either side."""
-
-    def bind(y):
-        t = min(max((at + reach - y) / (2 * reach), 0.0), 1.0)
-        return upper, lower, t * t * (3 - 2 * t)
-
-    return bind
+    def ball(self, joint, centre, rx, ry=None, rz=None):
+        """An ellipsoid, round by default."""
+        x, y, z = centre
+        ry, rz = ry or rx, rz or rx
+        rings = 10
+        profile = [
+            (y - ry * math.cos(math.pi * k / rings), max(math.sin(math.pi * k / rings), 0.001)) for k in range(rings + 1)
+        ]
+        self.turned(joint, profile, x, z, rx, rz)
 
 
-def capsule(bottom, top, radius, rings=14):
-    """A profile with rounded ends."""
-    profile = []
-    for k in range(5):
-        a = math.pi / 2 * k / 4
-        profile.append((bottom + radius - radius * math.cos(a), max(radius * math.sin(a), 0.001)))
-    inner_bottom, inner_top = bottom + radius, top - radius
-    for k in range(1, rings):
-        profile.append((inner_bottom + (inner_top - inner_bottom) * k / rings, radius))
-    for k in range(5):
-        a = math.pi / 2 * k / 4
-        profile.append((top - radius + radius * math.sin(a), max(radius * math.cos(a), 0.001)))
-    # A sphere has no straight part, which would otherwise repeat the middle ring.
-    return [point for k, point in enumerate(profile) if k == 0 or math.dist(point, profile[k - 1]) > 1e-6]
+def limb(bottom, top, low, belly, high):
+    """A tapered segment from bottom to top: its radius at each end and at the swell between, with rounded ends."""
+    profile = [(bottom, 0.001), (bottom + 0.006, low * 0.7), (bottom + 0.025, low)]
+    for k in range(1, 6):
+        t = k / 6
+        radius = (1 - t) ** 2 * low + 2 * t * (1 - t) * (2 * belly - (low + high) / 2) + t ** 2 * high
+        profile.append((bottom + 0.025 + (top - bottom - 0.05) * t, radius))
+    return profile + [(top - 0.025, high), (top - 0.006, high * 0.7), (top, 0.001)]
 
 
-skin, shirt, trousers = Shape(), Shape(), Shape()
-shirt.tube(0.0, capsule(-0.36, 0.68, 0.29), bending("spine", "hips", -0.05, 0.18))
-skin.tube(0.0, capsule(0.66, 1.22, 0.28, 4), rigid("head"))
-for side, x in (("l", -0.36), ("r", 0.36)):
-    shirt.tube(x, capsule(0.06, 0.6, 0.11), bending("shoulder_" + side, "elbow_" + side, 0.12))
-    skin.tube(x, capsule(-0.36, 0.16, 0.095), rigid("elbow_" + side))
-for side, x in (("l", -0.17), ("r", 0.17)):
-    trousers.tube(x, capsule(-1.28, -0.22, 0.13, 24), bending("leg_" + side, "knee_" + side, -0.78))
+body, balls = Shape(), Shape()
+
+# Torso, neck and head.
+body.turned("hips", limb(-0.38, -0.13, 0.13, 0.21, 0.16), deep=0.72)
+balls.ball("spine", (0.0, -0.08, 0.0), 0.105, 0.085, 0.09)
+body.turned("spine", [(-0.02, 0.001), (-0.01, 0.1), (0.04, 0.135), (0.14, 0.16), (0.26, 0.2), (0.38, 0.238), (0.47, 0.245),
+                     (0.52, 0.225), (0.56, 0.17), (0.585, 0.09), (0.59, 0.001)], deep=0.66)
+balls.ball("neck", (0.0, 0.59, 0.0), 0.065)
+body.turned("neck", limb(0.6, 0.76, 0.055, 0.05, 0.055))
+body.turned("head", [(0.72, 0.001), (0.74, 0.07), (0.8, 0.125), (0.89, 0.17), (0.99, 0.188), (1.08, 0.175),
+                     (1.15, 0.135), (1.2, 0.075), (1.22, 0.001)], deep=1.05)
+
+for side, sign in (("l", -1), ("r", 1)):
+    arm = 0.34 * sign
+    balls.ball("spine", (arm - 0.045 * sign, 0.47, 0.0), 0.095)
+    body.turned("shoulder_" + side, limb(0.095, 0.455, 0.052, 0.074, 0.06), arm)
+    balls.ball("elbow_" + side, (arm, 0.06, 0.0), 0.058)
+    body.turned("elbow_" + side, limb(-0.285, 0.025, 0.036, 0.066, 0.055), arm)
+    balls.ball("wrist_" + side, (arm, -0.32, 0.0), 0.04)
+    body.ball("wrist_" + side, (arm, -0.45, 0.0), 0.055, 0.115, 0.03)
+    body.ball("wrist_" + side, (arm - 0.05 * sign, -0.42, 0.01), 0.022, 0.055, 0.022)
+
+    leg = 0.14 * sign
+    balls.ball("leg_" + side, (leg, -0.39, 0.0), 0.09)
+    body.turned("leg_" + side, limb(-0.775, -0.455, 0.068, 0.1, 0.105), leg)
+    balls.ball("knee_" + side, (leg, -0.83, 0.0), 0.068)
+    body.turned("knee_" + side, limb(-1.2, -0.885, 0.042, 0.082, 0.066), leg)
+    balls.ball("ankle_" + side, (leg, -1.24, 0.0), 0.045)
+    body.ball("ankle_" + side, (leg, -1.31, 0.065), 0.08, 0.05, 0.17)
+
+
+def wood(width, height):
+    """A PNG of pale wood whose grain runs up the parts and joins up around them."""
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            u, v = 2 * math.pi * x / width, 2 * math.pi * y / height
+            grain = 0.5 + 0.5 * math.sin(11 * u + 2.2 * math.sin(2 * u + v) + 1.3 * math.sin(3 * u - v))
+            fine = 0.5 + 0.5 * math.sin(47 * u + 1.5 * math.sin(5 * u + 2 * v))
+            shade = 1.0 - 0.09 * grain ** 3 - 0.025 * fine
+            rows.extend(round(c * shade) for c in (236, 196, 142))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b"")
+
 
 buffer = bytearray()
 views, accessors = [], []
 
 
-def accessor(data, fmt, component, kind, bounds=False):
+def accessor(data, fmt, component, kind, bounds=False, normalized=False):
     while len(buffer) % 4:
         buffer.append(0)
     packed = b"".join(struct.pack("<" + fmt, *item) for item in data)
     views.append({"buffer": 0, "byteOffset": len(buffer), "byteLength": len(packed)})
     buffer.extend(packed)
     entry = {"bufferView": len(views) - 1, "componentType": component, "count": len(data), "type": kind}
+    if normalized:
+        entry["normalized"] = True
     if bounds:
         entry["min"] = [min(item[i] for item in data) for i in range(len(data[0]))]
         entry["max"] = [max(item[i] for item in data) for i in range(len(data[0]))]
@@ -114,15 +158,16 @@ def primitive(shape, material):
         "attributes": {
             "POSITION": accessor(shape.positions, "3f", 5126, "VEC3", True),
             "NORMAL": accessor(shape.normals, "3f", 5126, "VEC3"),
+            "TEXCOORD_0": accessor(shape.uvs, "2f", 5126, "VEC2"),
             "JOINTS_0": accessor(shape.joints, "4B", 5121, "VEC4"),
-            "WEIGHTS_0": accessor(shape.weights, "4f", 5126, "VEC4"),
+            "WEIGHTS_0": accessor([tuple(round(255 * w) for w in item) for item in shape.weights], "4B", 5121, "VEC4", normalized=True),
         },
         "indices": accessor([(i,) for i in shape.indices], "H", 5123, "SCALAR"),
         "material": material,
     }
 
 
-primitives = [primitive(skin, 0), primitive(shirt, 1), primitive(trousers, 2)]
+primitives = [primitive(body, 0), primitive(balls, 1)]
 
 # Nodes: the mesh first, then one per joint, in the skin's order.
 nodes = [{"name": "character", "mesh": 0, "skin": 0}]
@@ -169,24 +214,35 @@ wave = animation(
     "wave",
     2.0,
     {
-        "shoulder_r": lambda p: turn(Z, 135 + 8 * sway(p, 2)),
-        "elbow_r": lambda p: turn(Z, 25 + 35 * sway(p, 2)),
-        "shoulder_l": lambda p: turn(Z, -12 - 5 * sway(p)),
+        "shoulder_r": lambda p: turn(Z, 112 + 8 * sway(p, 2)),
+        "elbow_r": lambda p: turn(Z, 58 + 30 * sway(p, 2)),
+        "wrist_r": lambda p: turn(Z, 20 * math.sin(4 * math.pi * p - 0.9)),
+        "shoulder_l": lambda p: turn(Z, -16 - 4 * sway(p)),
+        "elbow_l": lambda p: turn(Z, 8 + 3 * sway(p)),
         "spine": lambda p: turn(Z, 4 * sway(p)),
-        "head": lambda p: turn(Z, -8 * sway(p)),
+        "neck": lambda p: turn(Z, -6 * sway(p)),
+        "head": lambda p: turn(Z, -7 - 5 * sway(p)),
+        "leg_l": lambda p: turn(Z, -4),
+        "leg_r": lambda p: turn(Z, 4),
+        "ankle_l": lambda p: turn(Z, 4),
+        "ankle_r": lambda p: turn(Z, -4),
     },
-    {"hips": lambda p: (hips[0], hips[1] + 0.03 * sway(p, 2), hips[2])},
+    {"hips": lambda p: (hips[0], hips[1] + 0.015 * sway(p, 2), hips[2])},
 )
 march = animation(
     "march",
     1.2,
     {
-        "leg_l": lambda p: turn(X, -30 * max(sway(p), 0.0)),
-        "knee_l": lambda p: turn(X, 55 * max(sway(p), 0.0)),
-        "leg_r": lambda p: turn(X, -30 * max(-sway(p), 0.0)),
-        "knee_r": lambda p: turn(X, 55 * max(-sway(p), 0.0)),
+        "leg_l": lambda p: turn(X, -35 * max(sway(p), 0.0)),
+        "knee_l": lambda p: turn(X, 60 * max(sway(p), 0.0)),
+        "ankle_l": lambda p: turn(X, -20 * max(sway(p), 0.0)),
+        "leg_r": lambda p: turn(X, -35 * max(-sway(p), 0.0)),
+        "knee_r": lambda p: turn(X, 60 * max(-sway(p), 0.0)),
+        "ankle_r": lambda p: turn(X, -20 * max(-sway(p), 0.0)),
         "shoulder_l": lambda p: turn(X, 30 * sway(p)),
+        "elbow_l": lambda p: turn(X, -15 - 12 * sway(p)),
         "shoulder_r": lambda p: turn(X, -30 * sway(p)),
+        "elbow_r": lambda p: turn(X, -15 + 12 * sway(p)),
     },
     {"hips": lambda p: (hips[0], hips[1] + 0.04 * abs(sway(p)), hips[2])},
 )
@@ -200,9 +256,15 @@ document = {
     "skins": [{"joints": list(range(1, len(JOINTS) + 1)), "inverseBindMatrices": inverse_bind}],
     "animations": [wave, march],
     "materials": [
-        {"name": "skin", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.68, 0.52, 1.0]}},
-        {"name": "shirt", "pbrMetallicRoughness": {"baseColorFactor": [0.2, 0.55, 0.85, 1.0]}},
-        {"name": "trousers", "pbrMetallicRoughness": {"baseColorFactor": [0.3, 0.3, 0.38, 1.0]}},
+        {"name": "wood", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}},
+        {
+            "name": "joints",
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "baseColorFactor": [0.66, 0.5, 0.38, 1.0]},
+        },
+    ],
+    "textures": [{"source": 0}],
+    "images": [
+        {"mimeType": "image/png", "uri": "data:image/png;base64," + base64.b64encode(wood(256, 128)).decode()}
     ],
     "accessors": accessors,
     "bufferViews": views,

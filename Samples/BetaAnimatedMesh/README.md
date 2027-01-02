@@ -1,6 +1,6 @@
 # BetaAnimatedMesh
 
-A skinned character waving, loaded from `character.gltf`, beside a turning rocket from `rocket.gltf`. The character is
+A skinned wooden posing doll waving, loaded from `character.gltf`, beside a turning rocket from `rocket.gltf`. The character is
 posed by an `AnimationPlayer` and skinned on the GPU by `skinned_vs.glsl`; the rocket is a static mesh. Both are drawn
 through a draw item list and `StreamCompiler`, with no scene graph.
 

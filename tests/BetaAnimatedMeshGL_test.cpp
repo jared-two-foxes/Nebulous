@@ -115,9 +115,9 @@ TEST_F( BetaAnimatedMeshGL, DrawsTheRocketLoadedFromGltf )
 
 TEST_F( BetaAnimatedMeshGL, DrawsTheCharacterAndMovesItAsTheAnimationPlays )
 {
-  // The shirt in the middle, and where the waving arm is raised at the start.
+  // The wooden chest in the middle, and where the waving arm is raised at the start.
   Draw();
-  EXPECT_GT( Channel( 0.0f, 0.05f, 2 ), Red( 0.0f, 0.05f ) + 40 );
+  EXPECT_GT( Red( 0.0f, 0.05f ), Channel( 0.0f, 0.05f, 2 ) + 40 );
   const auto picture = []
   {
     std::vector<int> reds;
