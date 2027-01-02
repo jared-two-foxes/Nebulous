@@ -1,3 +1,4 @@
+#include <Nebulae/Beta/Mesh/JointPalette.h>
 #include "StreamCompiler.h"
 
 #include <Nebulae/Beta/Camera/Camera.h>
@@ -37,8 +38,8 @@ struct Value
 };
 
 using Values = std::map<std::string, Value>;
-Values Resolve( const ParameterBlock* parameters, std::initializer_list<const UniformBinder*> scopes,
-                const UniformDefinitionMap& schema )
+Values Resolve( const ParameterBlock* parameters, const std::vector<Matrix4>* jointPalette,
+                std::initializer_list<const UniformBinder*> scopes, const UniformDefinitionMap& schema )
 {
   Values values;
   // GL may reflect an array by its first element. Key every override by the reflected name.
@@ -69,6 +70,15 @@ Values Resolve( const ParameterBlock* parameters, std::initializer_list<const Un
         apply( value.name, { value.type, value.count, value.bytes } );
     } );
   }
+  // A palette longer than the shader's array is refused by apply, as any other array would be.
+  static_assert( sizeof( Matrix4 ) == GetUniformPayloadBytes( UT_MATRIX_4X4, 1 ) );
+  if ( jointPalette && !jointPalette->empty() && jointPalette->size() <= MaxSkinningJoints )
+  {
+    apply( "joints", { UT_MATRIX_4X4, static_cast<std::uint16_t>( jointPalette->size() ),
+                       { reinterpret_cast<const std::uint8_t*>( jointPalette->data() ),
+                         jointPalette->size() * sizeof( Matrix4 ) } } );
+  }
+
   for ( const auto* scope : scopes )
   {
     for ( const auto& binding : scope->GetBindings() )
@@ -147,7 +157,7 @@ void StreamCompiler::Compile( RenderQueue& items, const Camera* camera, RenderSt
     stream.Write( program );
 
     const auto& schema = item.pass->GetUniformSchema();
-    EmitValues( Resolve( item.parameters.get(), { &scene, &nodeScope, &item.uniforms }, schema ), schema, stream );
+    EmitValues( Resolve( item.parameters.get(), item.jointPalette.get(), { &scene, &nodeScope, &item.uniforms }, schema ), schema, stream );
 
     PacketSetGeometry geometry{};
     geometry.header.type = PT_SetGeometry;

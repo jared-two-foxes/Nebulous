@@ -725,6 +725,10 @@ private:
       if ( skin )
       {
         const std::size_t jointCount = m_model.skins[*skin].skeleton.GetJointCount();
+        if ( jointCount > MaxSkinningJoints )
+        {
+          return Fail( "A skinned mesh has more joints than can be skinned" );
+        }
         if ( primitive->joints.empty() )
         {
           return Fail( "A skinned primitive has no joints and weights" );

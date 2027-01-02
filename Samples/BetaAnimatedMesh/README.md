@@ -1,14 +1,16 @@
 # BetaAnimatedMesh
 
-A lit rocket, loaded from `rocket.gltf` and drawn as an indexed `Mesh` through a draw item list and `StreamCompiler`.
-There is no scene graph. Animation arrives with later tickets; for now the model only turns.
+A skinned character waving, loaded from `character.gltf`, beside a turning rocket from `rocket.gltf`. The character is
+posed by an `AnimationPlayer` and skinned on the GPU by `skinned_vs.glsl`; the rocket is a static mesh. Both are drawn
+through a draw item list and `StreamCompiler`, with no scene graph.
 
-## Model source and licence
+## Model sources and licence
 
-`rocket.gltf` was made for this sample by `make_rocket.py` in this directory. It is original work of this repository,
-contains no third-party geometry or images, and is covered by the same terms as the rest of the repository.
+`character.gltf` and `rocket.gltf` were made for this sample by `make_character.py` and `make_rocket.py` in this
+directory. They are original work of this repository, contain no third-party geometry or images, and are covered by the
+same terms as the rest of the repository.
 
-To change the model, edit the script and run `python3 make_rocket.py` here. What the loader accepts is described in
+To change a model, edit its script and run it with `python3` here. What the loader accepts is described in
 [`Source/Nebulae/Beta/Mesh/README.md`](../../Source/Nebulae/Beta/Mesh/README.md).
 
 ## Run

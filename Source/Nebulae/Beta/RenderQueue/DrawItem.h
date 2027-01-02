@@ -4,7 +4,9 @@
 #include <Nebulae/Alpha/Shaders/UniformBinder.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
 #include <Nebulae/Alpha/Shaders/ParameterSnapshot.h>
+#include <memory>
 #include <optional>
+#include <vector>
 
 namespace Nebulae
 {
@@ -24,6 +26,8 @@ struct DrawItem
   UniformBinder uniforms;
   // Shared immutable defaults. Explicit per-draw uniforms take precedence.
   ParameterSnapshot parameters;
+  // Shared immutable skinning matrices for the 'joints' uniform array.
+  std::shared_ptr<const std::vector<Matrix4>> jointPalette;
 
   bool IsDrawable() const
   {

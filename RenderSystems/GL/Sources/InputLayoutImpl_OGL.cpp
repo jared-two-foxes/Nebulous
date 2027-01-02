@@ -120,6 +120,17 @@ void InputLayoutImpl_OGL::Bind( ProgramObject* programObject )
         glEnableVertexAttribArrayProc( iTexCoordLocation );
       }
     }
+    else if ( pElement->Semantic == VES_BLEND_INDICES || pElement->Semantic == VES_BLEND_WEIGHTS )
+    {
+      const char* name = pElement->Semantic == VES_BLEND_INDICES ? "a_blendindices" : "a_blendweights";
+      const int location = glGetAttribLocationProc( iHandle, name );
+      if ( -1 != location )
+      {
+        glVertexAttribPointerProc( location, iSize, iFormat, GL_FALSE, (GLsizei)iStride,
+                                   BUFFER_OFFSET( pElement->AlignedByteOffset ) );
+        glEnableVertexAttribArrayProc( location );
+      }
+    }
     else if ( pElement->Semantic == VES_DIFFUSE )
     {
       int iDiffuseLocation = glGetAttribLocationProc( iHandle, "a_diffuse" );

@@ -265,4 +265,23 @@ TEST( GltfSkinTest, RefusesUnusableSkinsAndAnimations )
   }
 }
 
+TEST( GltfSkinTest, LoadsNoMoreJointsThanCanBeSkinned )
+{
+  // Adds unused joints to the file's two, without inverse bind matrices to match.
+  const auto withJoints = []( int count )
+  {
+    return [count]( Json::Value& j )
+    {
+      for ( int i = 2; i < count; ++i )
+      {
+        j["skins"][0]["joints"].append( j["nodes"].size() );
+        j["nodes"].append( Json::Value( Json::objectValue ) );
+      }
+      j["skins"][0].removeMember( "inverseBindMatrices" );
+    };
+  };
+  EXPECT_TRUE( LoadSkinned( withJoints( 60 ) ) );
+  EXPECT_FALSE( LoadSkinned( withJoints( 61 ) ) );
+}
+
 } // namespace

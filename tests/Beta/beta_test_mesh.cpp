@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <limits>
 
 namespace
 {
@@ -104,12 +105,36 @@ protected:
   {
     std::vector<uint32> indexCounts;
     std::vector<Matrix4> worlds;
+    std::vector<std::vector<Matrix4>> palettes;
   };
+
+  /// As MakeMaterial, with a shader that also has the joint array.
+  std::shared_ptr<Material> MakeSkinnedMaterial()
+  {
+    auto material = MakeMaterial( 1 );
+    UniformDefinitionMap schema = material->GetPass( 0 )->GetUniformSchema();
+    schema["joints"].type = UT_MATRIX_4X4;
+    schema["joints"].logicalIndex = 1;
+    schema["joints"].arraySize = MaxSkinningJoints;
+    material->GetPass( 0 )->SetUniformSchema( schema );
+    return material;
+  }
+
+  /// The quad's lower half follows joint 0 and its upper half joint 1.
+  const std::vector<MeshSkinWeights> quadSkin = { { { 0, 0, 0, 0 }, { 1, 0, 0, 0 } },
+                                                  { { 0, 0, 0, 0 }, { 1, 0, 0, 0 } },
+                                                  { { 1, 0, 0, 0 }, { 1, 0, 0, 0 } },
+                                                  { { 1, 0, 0, 0 }, { 1, 0, 0, 0 } } };
 
   static Compiled Compile( const Mesh& mesh, const Matrix4& world )
   {
     DrawItemList items;
     mesh.EmitDrawItems( items, world );
+    return Compile( items );
+  }
+
+  static Compiled Compile( DrawItemList& items )
+  {
     RenderStream stream;
     StreamCompiler().Compile( items, nullptr, stream );
 
@@ -129,9 +154,14 @@ protected:
       }
       else if ( header.type == PT_SetUniform )
       {
-        Matrix4 value;
-        std::memcpy( &value, stream.Data() + offset + sizeof( PacketSetUniform ), sizeof( value ) );
-        out.worlds.push_back( value );
+        PacketSetUniform set;
+        std::memcpy( &set, stream.Data() + offset, sizeof( set ) );
+        std::vector<Matrix4> values( set.write.arraySize );
+        std::memcpy( values.data(), stream.Data() + offset + sizeof( set ), values.size() * sizeof( Matrix4 ) );
+        if ( set.write.gpuLocation == 0 )
+          out.worlds.push_back( values[0] );
+        else
+          out.palettes.push_back( values );
       }
       offset += header.size;
     }
@@ -199,5 +229,105 @@ TEST_F( MeshTest, TakesTheMostVerticesSixteenBitIndicesCanAddress )
   const std::vector<MeshVertex> most( Mesh::MaxVertexCount );
   const std::vector<uint16> lastTriangle = { 65533, 65534, 65535 };
   EXPECT_TRUE( mesh.AddSubMesh( most, lastTriangle, MakeMaterial( 1 ) ) );
+}
+
+/// Two joints, the second a unit above the first.
+Skeleton TwoJoints()
+{
+  Joint root;
+  Joint child;
+  child.parent = 0;
+  child.referencePose.translation = Vector4( 0, 1, 0 );
+  child.inverseBind = MatrixMakeTranslation( 0, -1, 0 );
+  return Skeleton::Create( { root, child } ).value();
+}
+
+TEST_F( MeshTest, PaletteIsTheModelPoseTimesTheInverseBind )
+{
+  const Skeleton skeleton = TwoJoints();
+
+  const JointPalette bound = MakeJointPalette( skeleton, skeleton.GetReferencePose() );
+  ASSERT_TRUE( bound );
+  EXPECT_THAT( *bound, testing::ElementsAre( Matrix4::Identity, Matrix4::Identity ) );
+
+  std::vector<JointPose> pose = skeleton.GetReferencePose();
+  pose[0].translation = Vector4( 2, 0, 0 );
+  pose[1].translation = Vector4( 0, 3, 0 );
+  const JointPalette posed = MakeJointPalette( skeleton, pose );
+  ASSERT_TRUE( posed );
+  EXPECT_THAT( *posed, testing::ElementsAre( MatrixMakeTranslation( 2, 0, 0 ), MatrixMakeTranslation( 2, 2, 0 ) ) );
+
+  EXPECT_FALSE( MakeJointPalette( skeleton, std::vector<JointPose>( 1 ) ) );
+  const Skeleton most = Skeleton::Create( std::vector<Joint>( MaxSkinningJoints ) ).value();
+  EXPECT_TRUE( MakeJointPalette( most, most.GetReferencePose() ) );
+  const Skeleton tooMany = Skeleton::Create( std::vector<Joint>( MaxSkinningJoints + 1 ) ).value();
+  EXPECT_FALSE( MakeJointPalette( tooMany, tooMany.GetReferencePose() ) );
+}
+
+TEST_F( MeshTest, EachInstanceKeepsItsPaletteUntilCompiled )
+{
+  Mesh mesh( device );
+  ASSERT_TRUE( mesh.AddSkinnedSubMesh( quad, quadSkin, quadIndices, MakeSkinnedMaterial() ) );
+  ASSERT_TRUE( mesh.AddSkinnedSubMesh( quad, quadSkin, triangleIndices, MakeSkinnedMaterial() ) );
+
+  const auto palette = []( float x )
+  {
+    return std::make_shared<const std::vector<Matrix4>>(
+      std::vector<Matrix4>{ MatrixMakeTranslation( x, 0, 0 ), MatrixMakeTranslation( x, 1, 0 ) } );
+  };
+  JointPalette first = palette( 1 );
+  JointPalette second = palette( 2 );
+  const auto firstMatrices = *first;
+  const auto secondMatrices = *second;
+
+  DrawItemList items;
+  mesh.EmitDrawItems( items, Matrix4::Identity, 0, first );
+  mesh.EmitDrawItems( items, Matrix4::Identity, 0, second );
+  EXPECT_EQ( 3, first.use_count() ); // Both submeshes share the instance's palette.
+  first.reset();                     // The items keep it alive.
+  second.reset();
+
+  const Compiled compiled = Compile( items );
+  EXPECT_EQ( 4u, compiled.indexCounts.size() );
+  // Uniforms that a draw shares with the one before it are not written again.
+  EXPECT_THAT( compiled.palettes, testing::Contains( firstMatrices ) );
+  EXPECT_THAT( compiled.palettes, testing::Contains( secondMatrices ) );
+}
+
+TEST_F( MeshTest, LeavesOutSkinnedSubMeshesWithoutAPaletteThatFits )
+{
+  Mesh mesh( device );
+  ASSERT_TRUE( mesh.AddSkinnedSubMesh( quad, quadSkin, quadIndices, MakeSkinnedMaterial() ) );
+  ASSERT_TRUE( mesh.AddSubMesh( quad, triangleIndices, MakeMaterial( 1 ) ) );
+
+  EXPECT_THAT( Compile( mesh, Matrix4::Identity ).indexCounts, testing::ElementsAre( 3u ) );
+
+  DrawItemList items;
+  mesh.EmitDrawItems( items, Matrix4::Identity, 0,
+                      std::make_shared<const std::vector<Matrix4>>( 1, Matrix4::Identity ) );
+  EXPECT_THAT( Compile( items ).indexCounts, testing::ElementsAre( 3u ) );
+}
+
+TEST_F( MeshTest, RejectsUnusableSkinWeights )
+{
+  Mesh mesh( device );
+  const auto material = MakeSkinnedMaterial();
+  const auto with = [&]( const MeshSkinWeights& bad )
+  {
+    auto skin = quadSkin;
+    skin[2] = bad;
+    return mesh.AddSkinnedSubMesh( quad, skin, quadIndices, material );
+  };
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const uint16 past = static_cast<uint16>( MaxSkinningJoints );
+
+  EXPECT_FALSE( mesh.AddSkinnedSubMesh( quad, std::span( quadSkin ).first( 3 ), quadIndices, material ) );
+  EXPECT_FALSE( with( { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } } ) );
+  EXPECT_FALSE( with( { { 0, 0, 0, 0 }, { 2, -1, 0, 0 } } ) );
+  EXPECT_FALSE( with( { { 0, 0, 0, 0 }, { nan, 0, 0, 0 } } ) );
+  EXPECT_FALSE( with( { { past, 0, 0, 0 }, { 1, 0, 0, 0 } } ) );
+  EXPECT_EQ( 0, device->liveBuffers );
+  // A joint without weight is not used, so its index does not matter.
+  EXPECT_TRUE( with( { { 0, past, 0, 0 }, { 1, 0, 0, 0 } } ) );
 }
 } // namespace
