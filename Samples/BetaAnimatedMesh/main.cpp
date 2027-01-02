@@ -73,7 +73,7 @@ int Run( int frameLimit )
 
   // Locals are destroyed in reverse order: the scene, then the renderer, the window and the platform.
   MeshScene scene;
-  if ( !InitScene( renderSystem, scene ) )
+  if ( !InitScene( renderSystem, *platform->GetFileSystem(), scene ) )
   {
     return ExitSetupFailed;
   }
