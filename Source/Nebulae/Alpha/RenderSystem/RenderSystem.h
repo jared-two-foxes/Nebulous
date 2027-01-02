@@ -87,6 +87,9 @@ public:
   Sampler* CreateSampler( const std::string& identifier, bool shouldLoad = true );
   Texture* CreateTexture( const std::string& identifier, bool shouldLoad = true );
 
+  /** Destroys a buffer made by CreateBuffer.  Null is ignored.  Streams that refer to it must not run afterwards. */
+  void DestroyBuffer( HardwareBuffer* buffer );
+
   // accessors functions.
   HardwareBuffer* FindBufferByName( const std::string& identifier ) const;
   InputLayout* FindInputLayoutByName( const std::string& identifier ) const;

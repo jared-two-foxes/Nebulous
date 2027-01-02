@@ -82,6 +82,8 @@ HardwareBuffer* RenderSystem::CreateBuffer( const std::string& identifier, const
   return buffer;
 }
 
+void RenderSystem::DestroyBuffer( HardwareBuffer* buffer ) { m_bufferFactory->Destroy( buffer ); }
+
 InputLayout* RenderSystem::CreateInputLayout( const std::string& identifier, const VertexDeceleration* pVertexDecl,
                                               const HardwareShader* pVertexShader, bool shouldLoad )
 {

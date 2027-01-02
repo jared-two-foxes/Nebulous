@@ -1,0 +1,36 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+cc_library(
+    name = "mesh_scene",
+    srcs = ["mesh_scene.cpp"],
+    hdrs = ["mesh_scene.h"],
+    deps = ["//Source/Nebulae:nebulae"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "sample_sources",
+    srcs = [
+        "lit_ps.glsl",
+        "lit_vs.glsl",
+    ],
+    visibility = ["//tests:__pkg__"],
+)
+
+cc_binary(
+    name = "beta_animated_mesh",
+    srcs = ["main.cpp"],
+    data = [
+        "lit_ps.glsl",
+        "lit_vs.glsl",
+    ] + select({
+        "@platforms//os:linux": ["//RenderSystems/GL:libnebulous_gl3.so"],
+        "//conditions:default": ["//RenderSystems/GL:nebulous_gl3"],
+    }),
+    linkopts = select({
+        "@platforms//os:windows": ["/SUBSYSTEM:WINDOWS", "/ENTRY:WinMainCRTStartup"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [":mesh_scene"],
+)

@@ -24,6 +24,9 @@ public:
 
   T* Create( const char* name );
 
+  /** Deletes a resource this factory made.  Anything else, including null, is ignored. */
+  void Destroy( T* resource );
+
 private:
   bool AddToLists( T* resource );
 };
@@ -101,6 +104,20 @@ template <class T> T* ResourceFactory<T>::Create( const char* name )
   // Failed to add the resource, delete it and return NULL.
   delete resource;
   return NULL;
+}
+
+
+template <class T> void ResourceFactory<T>::Destroy( T* resource )
+{
+  for ( auto it = m_resources.begin(); it != m_resources.end(); ++it )
+  {
+    if ( *it == resource )
+    {
+      m_resources.erase( it );
+      delete resource;
+      return;
+    }
+  }
 }
 
 
