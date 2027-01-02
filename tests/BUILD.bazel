@@ -243,6 +243,24 @@ cc_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# Real OpenGL run of the BetaAnimatedMesh sample. Needs a display, like alphaquad_gl_tests.
+cc_test(
+    name = "beta_animated_mesh_gl_tests",
+    size = "small",
+    srcs = ["BetaAnimatedMeshGL_test.cpp"],
+    deps = [
+        ":test_main",
+        "//RenderSystems/GL:gl_renderer_core",
+        "//Samples/BetaAnimatedMesh:mesh_scene",
+    ],
+    data = ["//Samples/BetaAnimatedMesh:sample_sources"],
+    tags = [
+        "local",
+        "manual",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # ============================================================================
 # Disabled Tests (library not yet built)
 # ============================================================================

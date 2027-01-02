@@ -5,8 +5,6 @@
 #include <Nebulae/Alpha/RenderSystem/RenderSystem.h>
 #include <Nebulae/Common/Window/Window.h>
 
-#include <Nebulae/Beta/Mesh/Mesh.h>
-#include <Nebulae/Beta/Mesh/SubMesh.h>
 #include <Nebulae/Beta/Scene/Geometry.h>
 
 using namespace Nebulae;
